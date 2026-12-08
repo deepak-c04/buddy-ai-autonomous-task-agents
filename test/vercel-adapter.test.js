@@ -299,10 +299,32 @@ test("local SQLite health and session need no OIDC, DATABASE_URL, or network acc
   assert.equal(networkCalls, 0);
 });
 
+test("Vercel runtime retrieves a fresh request-scoped OIDC token for every function request", async () => {
+  let tokenReads = 0;
+  const observedTokens = [];
+  const runtime = createVercelRuntime({
+    environment: { DATABASE_URL: "postgresql://synthetic.invalid/buddy" },
+    databaseFactory: () => ({ prepare() { throw new Error("unexpected database access"); } }),
+    oidcTokenProvider: async () => `synthetic-request-token-${++tokenReads}`,
+    aiFactory: ({ token }) => ({ async run() { observedTokens.push(token); return { response: "synthetic" }; } }),
+    apiHandler: async (_request, env) => {
+      assert.equal(env.BUDDY_AI_CONFIGURED, true);
+      await env.AI.run(VERCEL_AI_MODEL, { messages: [] });
+      return Response.json({ configured: env.BUDDY_AI_CONFIGURED });
+    },
+  });
+
+  assert.equal((await runtime.fetch(makeRequest("/api/health"))).status, 200);
+  assert.equal((await runtime.fetch(makeRequest("/api/health"))).status, 200);
+  assert.equal(tokenReads, 2);
+  assert.deepEqual(observedTokens, ["synthetic-request-token-1", "synthetic-request-token-2"]);
+});
+
 test("Vercel runtime reports missing OIDC and masks database/quota failures", async () => {
   let aiFactoryCalls = 0;
   const noSecrets = createVercelRuntime({
     environment: {},
+    oidcTokenProvider: async () => { throw new Error("synthetic missing request token"); },
     databaseFactory: () => ({ prepare() { throw new Error("must not access Neon"); } }),
     aiFactory: () => { aiFactoryCalls += 1; throw new Error("must not create provider"); },
   });
@@ -321,6 +343,7 @@ test("Vercel runtime reports missing OIDC and masks database/quota failures", as
   };
   const withDatabaseFailure = createVercelRuntime({
     environment: { DATABASE_URL: "postgresql://synthetic.invalid/db" },
+    oidcTokenProvider: async () => undefined,
     databaseFactory: () => failingDb,
   });
   const cookie = "buddy_session=123e4567-e89b-42d3-a456-426614174000";

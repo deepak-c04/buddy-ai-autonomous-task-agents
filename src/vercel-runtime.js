@@ -1,3 +1,4 @@
+import { getVercelOidcToken } from "@vercel/oidc";
 import { handleApiRequest } from "./index.js";
 import { createNeonD1Adapter } from "./neon-d1.js";
 import { consumeHostedPlanBudget, HOSTED_PLAN_LIMIT_PER_HOUR } from "./request-budget.js";
@@ -18,37 +19,38 @@ export function createVercelRuntime({
   databaseFactory = createNeonD1Adapter,
   aiFactory = createVercelAiBinding,
   apiHandler = handleApiRequest,
+  oidcTokenProvider = getVercelOidcToken,
   fetchImpl = fetch,
   now = () => Date.now(),
 } = {}) {
   const databaseUrl = environment.DATABASE_URL;
-  const hasOidcToken = typeof environment.VERCEL_OIDC_TOKEN === "string" && Boolean(environment.VERCEL_OIDC_TOKEN.trim());
   const DB = databaseFactory({ databaseUrl });
-  const AI = hasOidcToken ? {
-    async run(model, request) {
-      const token = environment.VERCEL_OIDC_TOKEN;
-      if (typeof token !== "string" || !token.trim()) throw new Error("Vercel OIDC is not available.");
-      return aiFactory({ token, fetchImpl }).run(model, request);
-    },
-  } : undefined;
-  const runtimeEnv = {
-    DB,
-    AI,
-    AI_MODEL: VERCEL_AI_MODEL,
-    BUDDY_AI_PROVIDER: `Vercel AI Gateway · ${VERCEL_AI_MODEL}`,
-    BUDDY_AI_CONFIGURED: Boolean(AI),
-    BUDDY_DATABASE_CONFIGURED: typeof databaseUrl === "string" && (databaseUrl.startsWith("postgres://") || databaseUrl.startsWith("postgresql://")),
-    BUDDY_STORAGE_LABEL: "Neon Postgres",
-    BUDDY_DISABLE_AI_FALLBACK: true,
-    BUDDY_HOSTED_DEMO_ONLY: true,
-    BUDDY_HOSTED_DEMO_GOAL: HOSTED_DEMO_GOAL,
-    BUDDY_HOSTED_DEMO_NOTICE: HOSTED_DEMO_NOTICE,
-    BUDDY_PLAN_BUDGET: { consume: () => consumeHostedPlanBudget(DB, now(), HOSTED_PLAN_LIMIT_PER_HOUR) },
-  };
 
   return {
     async fetch(request) {
       try {
+        let token;
+        try { token = await oidcTokenProvider(); } catch {}
+        const hasOidcToken = typeof token === "string" && Boolean(token.trim());
+        const AI = hasOidcToken ? {
+          async run(model, aiRequest) {
+            return aiFactory({ token, fetchImpl }).run(model, aiRequest);
+          },
+        } : undefined;
+        const runtimeEnv = {
+          DB,
+          AI,
+          AI_MODEL: VERCEL_AI_MODEL,
+          BUDDY_AI_PROVIDER: `Vercel AI Gateway · ${VERCEL_AI_MODEL}`,
+          BUDDY_AI_CONFIGURED: Boolean(AI),
+          BUDDY_DATABASE_CONFIGURED: typeof databaseUrl === "string" && (databaseUrl.startsWith("postgres://") || databaseUrl.startsWith("postgresql://")),
+          BUDDY_STORAGE_LABEL: "Neon Postgres",
+          BUDDY_DISABLE_AI_FALLBACK: true,
+          BUDDY_HOSTED_DEMO_ONLY: true,
+          BUDDY_HOSTED_DEMO_GOAL: HOSTED_DEMO_GOAL,
+          BUDDY_HOSTED_DEMO_NOTICE: HOSTED_DEMO_NOTICE,
+          BUDDY_PLAN_BUDGET: { consume: () => consumeHostedPlanBudget(DB, now(), HOSTED_PLAN_LIMIT_PER_HOUR) },
+        };
         const response = await apiHandler(request, runtimeEnv, fetchImpl);
         return response.status === 500 ? unavailableResponse() : response;
       } catch (error) {
