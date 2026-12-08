@@ -25,6 +25,12 @@ let voiceRecognition = null;
 let voicePrefix = "";
 let voiceTranscript = "";
 let voiceHadError = false;
+let autoWebsiteVoiceCommand = false;
+
+function goalRequestsWebsite(goal) {
+  return /\b(?:create|build|make|generate|design|develop)\b[\s\S]{0,80}\b(?:website|web\s*site|web\s*page|webpage|landing\s+page|site)\b/i.test(goal)
+    || /\b(?:website|web\s*site|web\s*page|webpage|landing\s+page)\b[\s\S]{0,80}\b(?:for|about|to\s+promote)\b/i.test(goal);
+}
 
 function make(tag, className, text) {
   const element = document.createElement(tag);
@@ -60,7 +66,7 @@ function configureVoiceInput() {
   }
   voiceButton.disabled = false;
   setVoiceButtonState(false);
-  voiceStatus.textContent = "Your browser may send audio to its speech service. Buddy receives only the transcript when you submit your goal.";
+  voiceStatus.textContent = "Your browser may send audio to its speech service. Buddy receives the transcript for planning; website requests auto-start a plan, and tools still need approval.";
 }
 
 function startVoiceInput() {
@@ -98,7 +104,9 @@ function startVoiceInput() {
       }
       voiceStatus.textContent = interimParts.length
         ? `Listening: ${interimParts.join(" ")}`
-        : voiceTranscript ? "Speech recognized. Review the goal before submitting." : "Listening…";
+        : voiceTranscript && goalRequestsWebsite([voicePrefix, voiceTranscript].filter(Boolean).join(" "))
+          ? "Website command recognized. Finish speaking to start its editable plan; tools still need approval."
+          : voiceTranscript ? "Speech recognized. Review the goal before submitting." : "Listening…";
     };
     recognition.onerror = (event) => {
       voiceHadError = true;
@@ -116,9 +124,17 @@ function startVoiceInput() {
       voiceRecognition = null;
       setVoiceButtonState(false);
       if (voiceHadError) return;
-      voiceStatus.textContent = voiceTranscript
-        ? "Speech added to your goal. Review or edit it, then make your plan."
-        : "No speech was transcribed. Tap the mic to try again or type your goal.";
+      if (!voiceTranscript) {
+        voiceStatus.textContent = "No speech was transcribed. Tap the mic to try again or type your goal.";
+        return;
+      }
+      if (goalRequestsWebsite(goalInput.value)) {
+        autoWebsiteVoiceCommand = true;
+        voiceStatus.textContent = "Website command recognized. Buddy is preparing an editable plan; nothing will run before your approval.";
+        form.requestSubmit(planButton);
+      } else {
+        voiceStatus.textContent = "Speech added to your goal. Review or edit it, then make your plan.";
+      }
     };
     recognition.start();
   } catch {
@@ -135,7 +151,14 @@ function setExecutionMessage(message = "", kind = "info") {
 }
 
 async function request(path, options = {}) {
-  const response = await fetch(path, { credentials: "same-origin", ...options });
+  let response;
+  try { response = await fetch(path, { credentials: "same-origin", ...options }); }
+  catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error("Buddy could not reach its local server. Confirm the Buddy server is running, then reload this page.");
+    }
+    throw error;
+  }
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error || `Request failed (${response.status}).`);
   return result;
@@ -218,7 +241,7 @@ function createEditableStep(step, index, total, locked) {
   tool.className = "step-tool-select";
   tool.setAttribute("aria-label", `Step ${index + 1} tool`);
   tool.disabled = locked;
-  for (const value of ["public_search", "weather", "checklist", "draft", "calculator"]) {
+  for (const value of ["public_search", "weather", "checklist", "draft", "calculator", "website"]) {
     const option = document.createElement("option");
     option.value = value;
     option.textContent = value;
@@ -333,6 +356,28 @@ function renderTraces(task) {
         try { await navigator.clipboard.writeText(observation.body); copy.textContent = "Copied"; } catch { copy.textContent = "Clipboard unavailable"; }
       });
       body.append(copy);
+    } else if (observation.kind === "website") {
+      body.append(make("p", "website-preview-note", "In-app website preview · script-free · not published"));
+      const preview = document.createElement("iframe");
+      preview.className = "website-preview-frame";
+      preview.title = `${observation.title} website preview`;
+      preview.loading = "lazy";
+      preview.referrerPolicy = "no-referrer";
+      preview.setAttribute("sandbox", "");
+      preview.srcdoc = observation.html;
+      body.append(preview);
+      const download = make("button", "copy-button", "Download website HTML");
+      download.type = "button";
+      download.addEventListener("click", () => {
+        const blobUrl = URL.createObjectURL(new Blob([observation.html], { type: "text/html;charset=utf-8" }));
+        const link = document.createElement("a");
+        const filename = observation.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 60) || "buddy-website";
+        link.href = blobUrl;
+        link.download = `${filename}.html`;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1_000);
+      });
+      body.append(download);
     } else if (observation.kind === "checklist") {
       const items = make("ul", "check-items");
       observation.items.forEach((item) => {
@@ -533,10 +578,18 @@ form.addEventListener("submit", async (event) => {
     const { task } = await postJson("/api/plan", payload);
     approveCheck.checked = false;
     renderTask(task, { scroll: true });
-    setExecutionMessage(task.status === "needs_clarification" ? "Answer the question below, then review the new plan." : "Plan ready. Edit the ordered steps, then approve before the tools run.");
+    setExecutionMessage(task.status === "needs_clarification" ? "Answer the question below, then review the new plan." : task.plan?.steps.some((step) => step.tool === "website")
+      ? "Website plan ready. Edit the copy, then approve to generate a local preview and downloadable HTML. Nothing will be published."
+      : "Plan ready. Edit the ordered steps, then approve before the tools run.");
     await refreshHistory();
-  } catch (error) { setNotice(error.message, "error"); }
-  finally { planButton.disabled = false; planButton.querySelector("span:first-child").textContent = hostedDemoOnly ? "Plan safe sample" : "Make my plan"; }
+  } catch (error) {
+    setNotice(error.message, "error");
+    if (autoWebsiteVoiceCommand) voiceStatus.textContent = error.message;
+  } finally {
+    autoWebsiteVoiceCommand = false;
+    planButton.disabled = false;
+    planButton.querySelector("span:first-child").textContent = hostedDemoOnly ? "Plan safe sample" : "Make my plan";
+  }
 });
 
 document.querySelector("#save-plan").addEventListener("click", async () => {

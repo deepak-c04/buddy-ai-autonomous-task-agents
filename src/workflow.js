@@ -1,10 +1,11 @@
 import { lookupWeather, searchWikipedia } from "./integrations.js";
+import { MAX_WEBSITE_HTML_CHARS, renderStaticWebsite } from "./website.js";
 
 export const MAX_GOAL_CHARS = 1_200;
 export const MAX_CONTEXT_CHARS = 700;
 export const AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
-const ALLOWED_TOOLS = new Set(["public_search", "weather", "draft", "checklist", "calculator"]);
+const ALLOWED_TOOLS = new Set(["public_search", "weather", "draft", "checklist", "calculator", "website"]);
 const PRIORITIES = new Set(["high", "normal", "low"]);
 const SIMPLE_TYPES = new Set(["string", "date", "integer", "number"]);
 
@@ -33,6 +34,11 @@ export const TOOL_CONTRACTS = Object.freeze({
     inputType: "CalculationRequest",
     outputType: "Calculation",
     outputPaths: Object.freeze({ expression: "string", result: "number" }),
+  }),
+  website: Object.freeze({
+    inputType: "WebsiteRequest",
+    outputType: "Website",
+    outputPaths: Object.freeze({ title: "string", tagline: "string", html: "string" }),
   }),
 });
 
@@ -136,13 +142,40 @@ function normalizeCalculator(input) {
   return { expression: normalizeTypedField(input.expression, "string", (value) => cleanText(value, 80, "Expression"), "Expression") };
 }
 
+function normalizeWebsite(input) {
+  requireObjectKeys(input, ["brief"], [], "Website input");
+  return { brief: normalizeTypedField(input.brief, "string", (value) => cleanText(value, 1_400, "Website brief"), "Website brief") };
+}
+
 function normalizeToolInput(tool, input) {
   if (tool === "public_search") return normalizeSearch(input);
   if (tool === "weather") return normalizeWeather(input);
   if (tool === "draft") return normalizeDraft(input);
   if (tool === "checklist") return normalizeChecklist(input);
   if (tool === "calculator") return normalizeCalculator(input);
+  if (tool === "website") return normalizeWebsite(input);
   throw new Error("The plan requested a tool that is not allowed.");
+}
+
+export function goalRequestsWebsite(goal) {
+  if (typeof goal !== "string") return false;
+  return /\b(?:create|build|make|generate|design|develop)\b[\s\S]{0,80}\b(?:website|web\s*site|web\s*page|webpage|landing\s+page|site)\b/i.test(goal)
+    || /\b(?:website|web\s*site|web\s*page|webpage|landing\s+page)\b[\s\S]{0,80}\b(?:for|about|to\s+promote)\b/i.test(goal);
+}
+
+export function validatePlanForGoal(goal, inputPlan) {
+  const plan = normalizePlan(inputPlan);
+  if (!goalRequestsWebsite(goal)) return plan;
+  const websiteSteps = plan.steps.filter((step) => step.tool === "website");
+  if (websiteSteps.length !== 1) throw new Error("A website request needs exactly one website-generation step.");
+  const websiteStep = websiteSteps[0];
+  const reference = websiteStep.input.brief?.$ref;
+  const copyStep = reference ? plan.steps.find((step) => step.id === reference.stepId) : null;
+  if (!copyStep || copyStep.tool !== "draft" || reference.path !== "body" || reference.type !== "string"
+    || !websiteStep.dependsOn.includes(copyStep.id)) {
+    throw new Error("The website step must use the body from a directly dependent draft step.");
+  }
+  return plan;
 }
 
 function collectReferences(value, result = []) {
@@ -289,6 +322,17 @@ export function validateToolOutput(tool, output) {
       && Number.isInteger(output.wordCount) && output.wordCount === output.body.split(/\s+/).filter(Boolean).length, "draft must match Draft");
     return output;
   }
+  if (tool === "website") {
+    requireOutput(output.kind === "website" && typeof output.title === "string" && output.title.length <= 90
+      && typeof output.tagline === "string" && output.tagline.length <= 240
+      && typeof output.html === "string" && output.html.length <= MAX_WEBSITE_HTML_CHARS
+      && output.html.startsWith("<!doctype html>")
+      && output.html.includes("default-src 'none'; style-src 'unsafe-inline'")
+      && !/<\/?(?:script|iframe|form|object|embed)\b/i.test(output.html)
+      && !/<[a-z][^>]*\son[a-z]+\s*=/i.test(output.html)
+      && !/<[a-z][^>]*\s(?:src|href)\s*=\s*["'](?:https?:)?\/\//i.test(output.html), "website must be bounded, standalone, and script-free");
+    return output;
+  }
   if (tool === "checklist") {
     requireOutput(output.kind === "checklist" && Array.isArray(output.items) && output.items.length >= 1 && output.items.length <= 8
       && output.count === output.items.length
@@ -412,6 +456,7 @@ async function runTool(step, fetchImpl) {
   if (step.tool === "checklist") {
     return { kind: "checklist", count: step.input.items.length, items: step.input.items.map((item) => ({ ...item, completed: false })) };
   }
+  if (step.tool === "website") return renderStaticWebsite(step.input.brief);
   return { kind: "calculation", expression: step.input.expression, result: calculate(step.input.expression) };
 }
 

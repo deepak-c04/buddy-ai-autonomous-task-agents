@@ -1,4 +1,4 @@
-# Buddy AI demo — verified local recording
+# Buddy AI demo script — prior verified recording
 
 Recorded file: [`outputs/buddy-ai-demo.mp4`](outputs/buddy-ai-demo.mp4). Duration **205.07 seconds (3:25)**, H.264, 1440×800, 15 fps, silent, 1.22 MB. FFmpeg decoded the complete MP4 with exit code 0. Start, plan, typed-binding, completed-tool, deliberate-failure, revision-2 approval-gate, reload, and ending frames were inspected.
 
@@ -40,4 +40,14 @@ The separate 3:25 video adds a real divide-by-zero failure and automatic replace
 
 ## Evidence boundary
 
-The video verifies local Ollama planning, local checklist/draft/calculator execution, typed binding, one failure-triggered replan, fresh approval, and SQLite reload. It does not demonstrate live Wikipedia/Open-Meteo calls, Cloudflare Workers AI, a remote database, Vercel inference, or a hosted app. The older narrated 3:42 sequential-MVP video remains available from the [historical GitHub release](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents/releases/latest/download/buddy-ai-demo.mp4); it predates the dependency-graph upgrade.
+The video verifies local Ollama planning, local checklist/draft/calculator execution, typed binding, one failure-triggered replan, fresh approval, and SQLite reload. It predates the browser voice and website features and does not demonstrate them. It also does not demonstrate live Wikipedia/Open-Meteo calls, Cloudflare Workers AI, a remote database, Vercel inference, or a hosted app. The older narrated 3:42 sequential-MVP video remains available from the [historical GitHub release](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents/releases/latest/download/buddy-ai-demo.mp4); it predates the dependency-graph upgrade.
+
+## Website-by-voice path (about 90 seconds)
+
+Start the local app and Ollama using the setup above. In a supported browser, press **Speak your goal** and say:
+
+> Create a one-page website for a fictional bakery called Sample Crumb. Include a welcome, menu highlights, opening hours, and contact details.
+
+The browser may ask for microphone permission. Its speech service may receive audio; read the on-screen disclosure before use. After recognition, Buddy automatically sends the transcript to the local planner and shows an editable two-step plan: draft the page copy, then render the website from the draft's typed `body` output. Review the title, copy, tool, and dependency. Check **I reviewed and approve this plan**, then run it. Confirm both steps complete, inspect the responsive preview inside the sandboxed frame, and click **Download website HTML**. The download is a standalone static page; Buddy does not publish it.
+
+Live planning, approval, preview rendering, and download were rehearsed with the same fictional prompt entered as text. Physical microphone capture and speech-recognition behavior remain unverified. If the browser lacks `SpeechRecognition`, use the **Bakery website** example chip to inspect the rest of the website flow.

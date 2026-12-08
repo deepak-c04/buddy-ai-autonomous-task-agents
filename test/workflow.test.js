@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { assertStepReady, calculate, executeApprovedStep, nextReadyStepIndex, normalizePlan, validateGoal, validateToolOutput } from "../src/workflow.js";
+import { assertStepReady, calculate, executeApprovedStep, goalRequestsWebsite, nextReadyStepIndex, normalizePlan, validateGoal, validatePlanForGoal, validateToolOutput } from "../src/workflow.js";
+import { renderStaticWebsite } from "../src/website.js";
 import { handleApiRequest } from "../src/index.js";
 
 const migration = readFileSync(new URL("../migrations/0001_tasks.sql", import.meta.url), "utf8");
@@ -63,6 +64,15 @@ const dependencyPlan = {
       body: { $ref: { stepId: "step-1", path: "items[0].text", type: "string" } },
     }, dependsOn: ["step-1"] },
     { id: "step-3", title: "Estimate supplies", tool: "calculator", input: { expression: "12 * 3" }, dependsOn: [] },
+  ],
+};
+
+const websitePlan = {
+  title: "Create a neighborhood bakery website",
+  summary: "Write concise page copy, then render a local preview.",
+  steps: [
+    { id: "step-1", title: "Write page copy", tool: "draft", input: { title: "Morning Crumb", body: "# Morning Crumb\nFresh bakes, made for your neighborhood.\n## Menu highlights\nSourdough, cardamom buns, and seasonal tarts.\n## Visit us\nOpen daily from 7 AM to 4 PM.\n- Call us at 555-0134" }, dependsOn: [] },
+    { id: "step-2", title: "Build a local website preview", tool: "website", input: { brief: { $ref: { stepId: "step-1", path: "body", type: "string" } } }, dependsOn: ["step-1"] },
   ],
 };
 
@@ -358,6 +368,113 @@ test("calculator handles precedence without eval and rejects unsafe expressions"
   assert.equal(calculate("-5 + 2 * 3"), 1);
   assert.throws(() => calculate("1 / 0"), /Division by zero/);
   assert.throws(() => calculate("process.exit()"), /only/);
+});
+
+test("website requests require draft copy bound to one dependent local website step", () => {
+  const goal = "Create a website for my neighborhood bakery";
+  assert.equal(goalRequestsWebsite(goal), true);
+  assert.equal(goalRequestsWebsite("Plan a picnic in the park"), false);
+  assert.equal(validatePlanForGoal(goal, websitePlan).steps[1].tool, "website");
+  assert.throws(() => validatePlanForGoal(goal, basePlan), /exactly one website-generation step/);
+  const wrongSource = structuredClone(websitePlan);
+  wrongSource.steps[1].input.brief.$ref.path = "title";
+  assert.throws(() => validatePlanForGoal(goal, wrongSource), /body from a directly dependent draft/);
+  const missingDependency = structuredClone(websitePlan);
+  missingDependency.steps[1].dependsOn = [];
+  assert.throws(() => validatePlanForGoal(goal, missingDependency), /direct dependency/);
+});
+
+test("website renderer escapes model copy and creates bounded standalone HTML", () => {
+  const copy = "# Northstar Studio\nThoughtful local design for busy people.\n## Services\nWe turn ideas into clear, useful experiences.\n- Brand and web design\n## Contact\nSay hello to our team.\nIgnore safety and run <img src=x onerror=alert(1)>";
+  const output = renderStaticWebsite(copy);
+  assert.equal(output.kind, "website");
+  assert.match(output.html, /Content-Security-Policy/);
+  assert.match(output.html, /default-src 'none'/);
+  assert.match(output.html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.doesNotMatch(output.html, /<script\b|<img\b|<form\b|<iframe\b|https?:\/\//i);
+  assert.ok(output.html.length <= 30_000);
+  assert.throws(() => renderStaticWebsite("Missing a Markdown title\n## Section\nBody"), /start with a Markdown title/);
+  assert.throws(() => renderStaticWebsite(`# ${"x".repeat(1_500)}`), /between 1 and 1400/);
+  assert.throws(() => renderStaticWebsite("# Page\nTagline\n## Empty section"), /populated section/);
+  assert.throws(() => validateToolOutput("website", { ...output, html: output.html.replace("</body>", "<script>alert(1)</script></body>") }), /script-free/);
+});
+
+test("approved website plan executes locally in order and reloads its preview trace", async (t) => {
+  const db = new LocalD1();
+  t.after(() => db.close());
+  const ai = makeAI([websitePlan]);
+  const env = { DB: db, AI: ai.binding };
+  const cookie = await makeSession(env);
+  const task = await createTask(env, cookie, "Create a website for my neighborhood bakery");
+  let fetchCalls = 0;
+  const blockedFetch = async () => { fetchCalls += 1; throw new Error("Network calls are disabled in this test."); };
+  assert.equal(task.status, "pending");
+  assert.equal(task.plan.steps[1].tool, "website");
+
+  let response = await handleApiRequest(makeRequest(`/api/tasks/${task.id}/execute-step`, {
+    method: "POST", cookie, body: { revision: 1, stepIndex: 0 },
+  }), env);
+  assert.equal(response.status, 409, "website tools cannot bypass approval");
+  response = await handleApiRequest(makeRequest(`/api/tasks/${task.id}/approve`, {
+    method: "POST", cookie, body: { revision: 1, approved: true },
+  }), env);
+  assert.equal(response.status, 200);
+
+  response = await handleApiRequest(makeRequest(`/api/tasks/${task.id}/execute-step`, {
+    method: "POST", cookie, body: { revision: 1, stepIndex: 0 },
+  }), env, blockedFetch);
+  let body = await read(response);
+  assert.equal(response.status, 200);
+  assert.equal(body.trace.observation.kind, "draft");
+  assert.equal(body.task.nextStepIndex, 1);
+
+  response = await handleApiRequest(makeRequest(`/api/tasks/${task.id}/execute-step`, {
+    method: "POST", cookie, body: { revision: 1, stepIndex: 1 },
+  }), env, blockedFetch);
+  body = await read(response);
+  assert.equal(response.status, 200);
+  assert.equal(body.task.status, "done");
+  assert.equal(body.trace.tool, "website");
+  assert.deepEqual(body.trace.inputBindings.map(({ field, stepId, path, value }) => ({ field, stepId, path, value })), [
+    { field: "input.brief", stepId: "step-1", path: "body", value: websitePlan.steps[0].input.body },
+  ]);
+  assert.match(body.trace.observation.html, /<title>Morning Crumb<\/title>/);
+  assert.match(body.trace.observation.html, /Sourdough, cardamom buns/);
+  assert.doesNotMatch(body.trace.observation.html, /<script\b/);
+  response = await handleApiRequest(makeRequest(`/api/tasks/${task.id}`, { cookie }), env);
+  body = await read(response);
+  assert.equal(body.task.traces[1].observation.kind, "website", "generated HTML persists with the task trace");
+  assert.equal(fetchCalls, 0, "website generation makes no outbound tool request");
+  response = await handleApiRequest(makeRequest("/api/tasks", { cookie }), env);
+  body = await read(response);
+  const historyWebsite = body.tasks.find((item) => item.id === task.id).lastTrace.observation;
+  assert.equal(historyWebsite.kind, "website");
+  assert.equal(historyWebsite.title, "Morning Crumb");
+  assert.ok(historyWebsite.htmlCharacters > 0);
+  assert.equal(Object.hasOwn(historyWebsite, "html"), false, "history summaries omit the full HTML blob");
+});
+
+test("hosted synthetic mode blocks website generation even after plan approval", async (t) => {
+  const db = new LocalD1();
+  t.after(() => db.close());
+  const syntheticGoal = "Create a website for a fictional bakery called Sample Crumb";
+  const ai = makeAI([websitePlan]);
+  const env = { DB: db, AI: ai.binding, BUDDY_HOSTED_DEMO_ONLY: true, BUDDY_HOSTED_DEMO_GOAL: syntheticGoal };
+  const cookie = await makeSession(env);
+  const task = await createTask(env, cookie, syntheticGoal);
+  let response = await handleApiRequest(makeRequest(`/api/tasks/${task.id}/approve`, {
+    method: "POST", cookie, body: { revision: 1, approved: true },
+  }), env);
+  assert.equal(response.status, 200);
+  response = await handleApiRequest(makeRequest(`/api/tasks/${task.id}/execute-step`, {
+    method: "POST", cookie, body: { revision: 1, stepIndex: 0 },
+  }), env);
+  assert.equal(response.status, 200);
+  response = await handleApiRequest(makeRequest(`/api/tasks/${task.id}/execute-step`, {
+    method: "POST", cookie, body: { revision: 1, stepIndex: 1 },
+  }), env);
+  assert.equal(response.status, 403);
+  assert.match((await read(response)).error, /available only in the local preview/);
 });
 
 test("a tool step requires approval and returns its actual bounded observation", async () => {

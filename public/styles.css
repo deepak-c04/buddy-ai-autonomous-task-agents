@@ -166,6 +166,8 @@ h1 span { color: var(--teal); }
 .result-draft-body { white-space: pre-wrap; margin: 0; }
 .copy-button { margin-top: 11px; padding: 6px 9px; border: 1px solid #e0e9e3; background: white; color: #528479; border-radius: 6px; font-size: 9px; }
 .copy-button:hover { background: #edf6f1; }
+.website-preview-note { margin: 0 0 9px; color: #71817b; font-size: 10px; }
+.website-preview-frame { display: block; width: 100%; min-height: 530px; border: 1px solid #dfe6df; border-radius: 10px; background: #f5f3ed; }
 .check-items { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
 .check-item { display: flex; align-items: start; gap: 9px; }
 .check-item input { accent-color: var(--teal); margin-top: 3px; }
@@ -357,6 +359,7 @@ h1 span { color: var(--teal); }
   .approval-actions { align-items: stretch; flex-direction: column; }
   .approval-actions .quiet-button { align-self: flex-start; }
   .approval-actions .secondary-button, .approval-actions .run-button { width: 100%; }
+  .website-preview-frame { min-height: 450px; }
   .replan-box { grid-template-columns: 1fr; }
   .replan-box textarea { grid-column: 1; }
   .reminder-banner { align-items: flex-start; flex-wrap: wrap; }

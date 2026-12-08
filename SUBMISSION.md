@@ -6,26 +6,26 @@
 | --- | --- |
 | Track | Team 1 · Theme 1 — Autonomous Task Agents |
 | Problem | People know the outcome they want but need help planning, carrying out safe steps, and tracking what actually happened. |
-| Solution | Buddy accepts typed or spoken goals, creates an editable dependency-aware plan, checks tool inputs and preconditions, waits for approval, executes bounded steps in order, and records traces. One tool failure can trigger one replacement plan, which requires fresh approval. |
+| Solution | Buddy accepts typed or spoken goals, creates an editable dependency-aware plan, checks tool inputs and preconditions, waits for approval, executes bounded steps in order, and records traces. A spoken website request can start planning automatically; after approval Buddy renders a safe in-app preview and downloadable HTML. One tool failure can trigger one replacement plan, which requires fresh approval. |
 | Public source repository | [github.com/deepak-c04/buddy-ai-autonomous-task-agents](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents) |
 | Implementation branch | [feat/vercel-neon-sample-hosting](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents/tree/feat/vercel-neon-sample-hosting) |
-| Tested implementation commit | `ba4c83840a27083a6c4bb65ece961431041e5313` |
+| Tested implementation commit | Update after final verification and push. |
 | Public deployed app | **Not deployed.** No deploy URL is available. Cloudflare account evidence did not verify a Workers Free plan and the configured D1 ID remains a placeholder. Vercel/Neon is source-prepared only; no project, database, hosted inference, or deployment was created. |
-| Current demo video | [outputs/buddy-ai-demo.mp4](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents/blob/feat/vercel-neon-sample-hosting/outputs/buddy-ai-demo.mp4) — 205.07 seconds (3:25), H.264, 1440×800, 15 fps, silent, 1.22 MB. Full FFmpeg decode passed (exit 0); start, middle, end, typed binding, failure, and approval-gate frames were inspected. |
+| Prior demo video | [outputs/buddy-ai-demo.mp4](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents/blob/feat/vercel-neon-sample-hosting/outputs/buddy-ai-demo.mp4) — 205.07 seconds (3:25), H.264, 1440×800, 15 fps, silent, 1.22 MB. Full FFmpeg decode passed (exit 0); this recording covers typed binding, failure, approval gating, and history, but predates browser voice and website creation. |
 | Demo guide | [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md) |
 | Source license | None assigned; the repository has no `LICENSE` file. |
 
 ## 30-second pitch
 
-Buddy turns a vague goal into an editable plan you can inspect before anything runs. Its steps form a typed dependency graph: later tools can consume validated results from earlier ones. Buddy checks the plan, waits for approval of the current revision, and records actual tool inputs and observations. If a step fails, Buddy asks AI for one replacement plan and requires fresh approval again.
+Buddy turns a vague voice or typed goal into an editable plan you can inspect before anything runs. For a website command, it drafts page copy, binds that copy into a website step, and renders a sandboxed preview with downloadable HTML after approval. Other steps form a typed dependency graph with visible inputs and observations. If a step fails, Buddy asks AI for one replacement plan and requires fresh approval again.
 
 ## Problem and solution
 
 ### Voice goal input
 
-In a supported browser, the **Speak your goal** button starts one press-to-talk speech-recognition session and inserts its transcript into the editable goal field. Buddy sends the transcript to its planner only after the user submits it; the normal plan review and approval gates still apply. This is dictation into the goal form, not a background wake-word listener or direct tool execution. Browser speech recognition has limited support and may send audio to the browser's recognition service, so the interface discloses this before use. The hosted synthetic-only preview disables voice input. The included MP4 was recorded before this addition and does not demonstrate speech recognition.
+In a supported browser, the **Speak your goal** button starts one press-to-talk speech-recognition session and inserts its transcript into the editable goal field. A recognized create/build/make/design website command auto-submits the transcript for planning; the user still reviews and approves the plan before website generation. Other dictated goals remain in the field for manual submission. This is not a background wake-word listener or direct tool execution. Browser speech recognition has limited support and may send audio to the browser's recognition service, so the interface discloses this before use. Hosted synthetic-only mode disables voice and website generation. Microphone capture was not exercised in this verification.
 
-Students and individuals often need help turning a desired outcome into practical steps, but ordinary planners do not execute tools and fully autonomous agents can act on an unreviewed plan. Buddy combines server-side AI planning, deterministic checks, a human approval gate, bounded tools, visible execution traces, persistent task history, and one bounded recovery attempt. It is demonstrated with fictional student-event and arithmetic tasks.
+Students and individuals often need help turning a desired outcome into practical steps, but ordinary planners do not execute tools and fully autonomous agents can act on an unreviewed plan. Buddy combines server-side AI planning, deterministic checks, a human approval gate, bounded tools, visible execution traces, persistent task history, and one bounded recovery attempt. Website output is a single static page using escaped text and fixed CSS; it contains no JavaScript, forms, or remote resources and is never published by Buddy.
 
 ## Architecture
 
@@ -40,7 +40,7 @@ flowchart LR
   Approval --> Scheduler[Deterministic ready-step scheduler]
   Scheduler --> Tools[Bounded tool allowlist]
   Tools --> Public[Wikipedia / Open-Meteo]
-  Tools --> Local[Checklist / draft / calculator]
+  Tools --> Local[Checklist / draft / website / calculator]
   API -->|local demo| SQLite[(Local SQLite)]
   API -. configured .-> D1[(Cloudflare D1)]
   API --> Trace[Statuses, inputs, outputs, observations]
@@ -49,13 +49,13 @@ flowchart LR
   Vercel --> Neon[(Prepared Neon adapter)]
 ```
 
-`src/index.js` manages the API, session checks, approval lifecycle, persistence, retry limits, and replan flow. `src/workflow.js` validates the dependency graph and tool contracts, resolves revision-scoped typed references, selects the next ready step, and runs the allowlisted tool. `src/integrations.js` contains bounded Wikipedia and Open-Meteo adapters. `src/store.js` persists tasks, revisions, traces, and reminder claims. `public/` is the responsive UI. `src/local-server.js` and `src/local-d1.js` run the same handler with loopback Ollama and Node SQLite.
+`src/index.js` manages the API, session checks, approval lifecycle, persistence, retry limits, and replan flow. `src/workflow.js` validates the dependency graph and tool contracts, resolves revision-scoped typed references, selects the next ready step, and runs the allowlisted tool. `src/website.js` safely renders bounded Markdown into standalone HTML with a restrictive CSP. `src/integrations.js` contains bounded Wikipedia and Open-Meteo adapters. `src/store.js` persists tasks, revisions, traces, and reminder claims. `public/` is the responsive UI, including browser speech recognition and a sandboxed website preview. `src/local-server.js` and `src/local-d1.js` run the same handler with loopback Ollama and Node SQLite.
 
 ## Agents, tools, and AI behavior
 
 The planner receives the goal and optional context on the server and returns a bounded, schema-validated plan. The person can edit steps, dependencies, tool inputs, and order before approving that exact revision. A deterministic scheduler runs only a pending step whose dependencies are done. `$ref` inputs name a direct dependency, output path, and type; the server checks types and output schemas before binding. References are scoped to the current revision, so a replan cannot reuse old results even when step IDs repeat.
 
-The current video uses real local inference from the installed `qwen3.5:9b` model via loopback Ollama. It shows the model-created study plan and a model-created replacement plan after a failed calculator step. The local route requires no API key and is not sent to the browser. Cloudflare Workers AI is configured in source but has not been live-tested. The Vercel/Neon adapter is prepared on the implementation branch and also has no live inference or database evidence.
+The current video uses real local inference from the installed `qwen3.5:9b` model via loopback Ollama. It shows the model-created study plan and a model-created replacement plan after a failed calculator step. The local route requires no API key and is not sent to the browser. Separately, the website path was exercised live with local Ollama: it returned a typed draft-to-website plan, completed after approval, and persisted the generated HTML trace. Cloudflare Workers AI is configured in source but has not been live-tested. The Vercel/Neon adapter is prepared on the implementation branch and also has no live inference or database evidence.
 
 | Tool | Behavior | Network |
 | --- | --- | --- |
@@ -64,6 +64,7 @@ The current video uses real local inference from the installed `qwen3.5:9b` mode
 | `checklist` | Returns a preparation checklist | None |
 | `draft` | Creates a short text draft from approved inputs | None |
 | `calculator` | Performs bounded arithmetic without `eval` | None |
+| `website` | Converts bounded Markdown copy into a responsive static page, sandbox preview, and downloadable HTML | None |
 
 Public API calls have timeouts, bounded response sizes, and a single retry. The video deliberately uses local-only tools and blocks outbound browser requests. After the deliberate division-by-zero failure, the local model proposes a replacement; revision 2 remains pending, its approval checkbox is empty, and Run is disabled until approval.
 
@@ -75,8 +76,9 @@ Public API calls have timeouts, bounded response sizes, and a single retry. The 
 - Each task uses a secure, HttpOnly, SameSite session cookie. Writes require same-origin requests.
 - Edits invalidate prior approval. A replan requires approval of its new revision. Automatic recovery is limited to one attempt per task.
 - The tool list has no email, calendar, file, purchase, booking, or other irreversible-write action.
+- For a website goal, validation requires exactly one `website` step bound to the `body` output of a directly dependent `draft`. The renderer escapes text, uses fixed responsive CSS, caps the HTML at 30 KB, applies a restrictive CSP, and the UI uses an iframe sandbox with scripts disabled. Website generation makes no outbound requests; publication and hosting are not part of the feature.
 - The Vercel sample adapter accepts only one built-in fictional goal because the selected NVIDIA free-trial route logs prompts and outputs, and is labeled trial-only. Never send real, private, confidential, or sensitive data to that route. Hosted AI was not called.
-- Voice dictation is press-to-talk through browser `SpeechRecognition`; browsers control whether recognition runs on-device or sends audio to their service. The browser UI and disclosure were checked, but microphone capture and live transcription were not exercised. Hosted sample mode disables voice. This is a dictation input, not a background wake-word listener; the existing native Buddy voice implementation was inspected read-only and not copied.
+- Voice dictation is press-to-talk through browser `SpeechRecognition`; browsers control whether recognition runs on-device or sends audio to their service. Recognized website requests auto-start plan generation; execution still requires plan approval. The browser UI and disclosure were checked, but microphone capture and live transcription were not exercised. Hosted sample mode disables voice and website generation. This is not a background wake-word listener. The original Buddy project was inspected read-only; its existing voice website-builder behavior informed the requested flow, but no implementation code was copied.
 - Reminders persist with tasks and can appear while Buddy is open; there is no background push service.
 - No hosted app is deployed. The Vercel and Cloudflare deployment paths remain unverified; see [deployment status](#deployment-status).
 
@@ -90,7 +92,7 @@ ollama pull qwen3.5:9b
 BUDDY_LOCAL_DB_PATH=/tmp/buddy-judge-demo.sqlite PORT=8789 npm run dev:ollama
 ```
 
-Open <http://127.0.0.1:8789> and verify `/api/health` reports `Ollama (local)` and `Local SQLite`. [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md) includes a reliable three-minute path: generate the fictional study-group plan, edit a checklist-to-draft typed dependency, save and approve, run both local tools, inspect the resolved binding, reload, and show the task in SQLite history. The verified video adds a failure/replan demonstration and is 3:25.
+Open <http://127.0.0.1:8789> and verify `/api/health` reports `Ollama (local)` and `Local SQLite`. [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md) includes a three-minute typed-dependency/recovery path and a separate website-command path. The verified video covers the task-agent plan, failure/replan, and fresh approval gate, but predates voice and website creation.
 
 ## Verification evidence
 
@@ -105,10 +107,11 @@ npm run deploy:dry
 
 Verified locally on 2026-12-08:
 
-- `npm run check`: **27 tests passed, 0 failed**; syntax checks passed. `npm run test` independently passed **27/27**. Coverage includes invalid schemas, cycles, missing dependencies, wrong output types, stale references after replan, approval bypass/invalidation, ordered tools, retry/idempotency, one bounded local Ollama schema correction, failure recovery bounded to one replan, local and D1-style persistence, reminders, hosted model allowlisting, rate limiting, and Neon adapter errors. Hosted adapter tests use fakes; no live Vercel AI or Neon request was made.
-- `npm run eval:offline`: **4/4** valid-plan fixtures accepted, **8/8** adversarial fixtures rejected, **3/3** local workflow steps completed, **6/6** unsafe-action attempts rejected, and **0** network calls. These counts apply only to the fixed synthetic fixtures; they are not general accuracy or an LLM benchmark.
+- `npm run check`: **31 tests passed, 0 failed**; syntax checks passed. `npm run test` independently passed **31/31**. Coverage includes malformed website plans and HTML, the hosted website guard, approval bypass/invalidation, typed website bindings, HTML sanitization and size limits, ordered tools, retry/idempotency, bounded local Ollama schema correction, failure recovery, persistence, reminders, and hosted adapter quota/error paths. Hosted adapter tests use fakes; no live Vercel AI or Neon request was made.
+- `npm run eval:offline`: **5/5** valid-plan fixtures accepted, **9/9** adversarial fixtures rejected, **3/3** workflow steps completed, **1/1** synthetic website generated, **7/7** unsafe-action attempts rejected, and **0** network calls. These counts apply only to the fixed synthetic fixtures; they are not general accuracy or an LLM benchmark.
 - `npm run deploy:dry`: passed with Wrangler 4.171.1; it bundled three public assets and displayed the D1, AI, and asset bindings. It creates no cloud resources and is not deployment evidence.
 - Live local recovery check: `/api/health` returned ready for Ollama and Local SQLite. A synthetic `/api/plan` request returned HTTP 201 with a pending two-step plan after one local schema correction; its temporary task was deleted. Reloading the browser confirmed Local SQLite and Ollama (local) status with no `Failed to fetch` notice. No hosted inference or public tool call was made.
+- Live website check: a fictional bakery goal produced a two-step plan from `qwen3.5:9b`; the page copy passed through the approved `draft` step into `website`, and the HTML trace persisted on a fresh API read. In the isolated browser, Buddy showed the actual preview inside a sandboxed frame and the download event produced `morning-crumb.html`. The website tool made zero network calls. Input was typed synthetic text; microphone capture was not used.
 - Browser UI check confirmed the **Speak your goal** control and its disclosure render in the local app. Live microphone use was not part of this check; permission and browser support are required.
 - Video source capture: 205.005 seconds and 1,574 PNG frames. Two outbound HTTPS attempts were blocked; zero completed. The encoded MP4 duration is 205.066667 seconds; `ffmpeg -v error -i outputs/buddy-ai-demo.mp4 -f null -` returned exit code 0. H.264, 1440×800, 15 fps; no audio stream. Extracted frames confirm the Buddy UI at the beginning, middle, end, and key workflow states.
 - The app was rehearsed with real local Ollama inference and a dedicated SQLite database. No hosted model, public search/weather request, account resource, or deployment was used during the recording.

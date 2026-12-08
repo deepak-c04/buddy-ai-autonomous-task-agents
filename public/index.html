@@ -52,7 +52,7 @@
           </aside>
           <form id="goal-form" class="goal-card">
             <label class="sr-only" for="goal">Describe your goal</label>
-            <textarea id="goal" name="goal" maxlength="1200" placeholder="e.g. Plan a student meetup outdoors in Hyderabad this Saturday, with a checklist and a short invite." required></textarea>
+            <textarea id="goal" name="goal" maxlength="1200" placeholder="e.g. Create a one-page website for my neighborhood bakery with hours, menu highlights, and contact details." required></textarea>
             <div class="voice-control">
               <button class="voice-button" id="voice-button" type="button" disabled aria-pressed="false" aria-describedby="voice-status">
                 <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="12" rx="3"></rect><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7"></path></svg>
@@ -72,6 +72,7 @@
           </form>
           <div class="quick-prompts" aria-label="Try an example">
             <span>TRY:</span>
+            <button type="button" class="prompt-chip" data-prompt="Create a one-page website for a neighborhood bakery called Morning Crumb. Include a warm welcome, menu highlights, opening hours, and a contact section.">Bakery website</button>
             <button type="button" class="prompt-chip" data-prompt="Plan a student meetup outdoors in Hyderabad, India this Saturday, 2026-12-12. Check the weather, make a prep checklist, and draft a short invite.">Student meetup</button>
             <button type="button" class="prompt-chip" data-prompt="Plan a focused 3-day study sprint for my biology exam. Make a checklist and a short daily reminder.">Study sprint</button>
             <button type="button" class="prompt-chip" data-prompt="Help me plan a low-key birthday dinner for six people in Bengaluru, India. Include a checklist and draft invite.">Dinner plans</button>
@@ -95,7 +96,7 @@
               <div class="clarification-mark">?</div><div class="clarification-content"><strong>One more detail will help</strong><p id="clarification-question"></p><label for="clarification-input">Your answer</label><textarea id="clarification-input" rows="2" maxlength="700" placeholder="Add the city, date, or constraint Buddy needs."></textarea><button id="clarification-submit" class="primary-button" type="button"><span>Replan with this detail</span><span class="button-arrow" aria-hidden="true">↗</span></button></div>
             </div>
             <div class="approval-box">
-              <div class="approval-copy"><span class="approval-icon">✓</span><div><strong>You're in control</strong><p>Only the tools listed here will run. Wikipedia and Open-Meteo calls are read-only; drafts stay drafts. No messages, payments, or calendar changes.</p></div></div>
+              <div class="approval-copy"><span class="approval-icon">✓</span><div><strong>You're in control</strong><p>Only the reviewed tools run after approval. Website output is a script-free in-app preview and HTML download; Buddy does not publish it.</p></div></div>
             <div class="approval-actions"><button class="quiet-button cancel-plan" id="cancel-plan" type="button">Delete task</button><button class="secondary-button" id="save-plan" type="button">Save edits</button><label class="approval-check"><input id="approve-check" type="checkbox" /><span class="custom-check"></span><span>I reviewed and approve this plan</span></label><button class="primary-button run-button" id="run-button" type="button" disabled><span>Approve plan &amp; run</span><span class="button-arrow" aria-hidden="true">↗</span></button></div>
             </div>
             <div class="execution-message" id="execution-message" role="status" aria-live="polite"></div>
@@ -129,7 +130,7 @@
           <div class="how-grid">
             <article class="how-card"><span class="how-number">01</span><div class="how-icon icon-goal">↗</div><h3>Give it a goal</h3><p>Describe the outcome in plain words. Buddy asks when a key detail is missing.</p></article>
             <article class="how-card"><span class="how-number">02</span><div class="how-icon icon-plan">✳</div><h3>Review the plan</h3><p>Real AI makes ordered steps. Edit them, then approve before any tool runs.</p></article>
-            <article class="how-card"><span class="how-number">03</span><div class="how-icon icon-do">✓</div><h3>Run safe tools</h3><p>Read-only research, weather, checklists and drafts show their inputs and observations.</p></article>
+            <article class="how-card"><span class="how-number">03</span><div class="how-icon icon-do">✓</div><h3>Run safe tools</h3><p>Read-only research, weather, checklists, drafts, and local website previews show their inputs and observations.</p></article>
           </div>
         </section>
       </main>
