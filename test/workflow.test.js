@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { calculate, executeApprovedStep, normalizePlan, validateGoal } from "../src/workflow.js";
+import { assertStepReady, calculate, executeApprovedStep, nextReadyStepIndex, normalizePlan, validateGoal, validateToolOutput } from "../src/workflow.js";
 import { handleApiRequest } from "../src/index.js";
 
 const migration = readFileSync(new URL("../migrations/0001_tasks.sql", import.meta.url), "utf8");
@@ -47,6 +47,22 @@ const fallbackPlan = {
   steps: [
     { title: "Check weather for the fallback plan", tool: "weather", input: { location: "Hyderabad, India", date: null, days: 2 } },
     { title: "Prepare the fallback checklist", tool: "checklist", input: { items: [{ text: "Confirm an indoor venue", priority: "high" }, { text: "Tell attendees about the update", priority: "normal" }] } },
+  ],
+};
+
+const dependencyPlan = {
+  title: "Prepare a student meetup",
+  summary: "Confirm a checklist, then turn its first item into a draft.",
+  steps: [
+    { id: "step-1", title: "Prepare the checklist", tool: "checklist", input: { items: [
+      { text: "Confirm a rain-safe venue", priority: "high" },
+      { text: "Share the schedule", priority: "normal" },
+    ] }, dependsOn: [] },
+    { id: "step-2", title: "Draft the first action", tool: "draft", input: {
+      title: "Meetup next step",
+      body: { $ref: { stepId: "step-1", path: "items[0].text", type: "string" } },
+    }, dependsOn: ["step-1"] },
+    { id: "step-3", title: "Estimate supplies", tool: "calculator", input: { expression: "12 * 3" }, dependsOn: [] },
   ],
 };
 
@@ -139,6 +155,103 @@ test("plans normalize ordered allowlisted tools and reject unknown tools", () =>
   assert.throws(() => normalizePlan({ ...basePlan, steps: [{ ...basePlan.steps[0], hiddenAction: "send_email" }, ...basePlan.steps.slice(1)] }), /unsupported fields/);
   assert.throws(() => normalizePlan({ ...basePlan, steps: [{ ...basePlan.steps[0], input: { ...basePlan.steps[0].input, hiddenAction: "send_email" } }, ...basePlan.steps.slice(1)] }), /unsupported fields/);
   assert.throws(() => normalizePlan({ ...basePlan, steps: [{ title: "Checklist", tool: "checklist", input: { items: [{ text: "Pack water", hiddenAction: "send_email" }] } }, basePlan.steps[1]] }), /unsupported fields/);
+  assert.throws(() => normalizePlan({ ...basePlan, steps: [{ ...basePlan.steps[0], input: { ...basePlan.steps[0].input, date: "2026-02-31" } }, ...basePlan.steps.slice(1)] }), /YYYY-MM-DD/);
+});
+
+test("dependency plans reject malformed graphs, bad references, and contract mismatches", () => {
+  const normalized = normalizePlan(dependencyPlan);
+  assert.deepEqual(normalized.steps.map((step) => [step.id, step.dependsOn]), [
+    ["step-1", []], ["step-2", ["step-1"]], ["step-3", []],
+  ]);
+  assert.equal(normalized.steps[1].inputType, "DraftRequest");
+  assert.equal(normalized.steps[1].outputType, "Draft");
+
+  const duplicate = structuredClone(dependencyPlan);
+  duplicate.steps[2].id = "step-1";
+  assert.throws(() => normalizePlan(duplicate), /unique/);
+
+  const cycle = structuredClone(dependencyPlan);
+  cycle.steps[0].dependsOn = ["step-2"];
+  assert.throws(() => normalizePlan(cycle), /cycle/);
+
+  const unknown = structuredClone(dependencyPlan);
+  unknown.steps[2].dependsOn = ["step-9"];
+  assert.throws(() => normalizePlan(unknown), /unknown step/);
+
+  const missingEdge = structuredClone(dependencyPlan);
+  missingEdge.steps[1].dependsOn = [];
+  assert.throws(() => normalizePlan(missingEdge), /direct dependency/);
+
+  const badType = structuredClone(dependencyPlan);
+  badType.steps[1].input.body.$ref.type = "number";
+  assert.throws(() => normalizePlan(badType), /reference type/);
+
+  const badPath = structuredClone(dependencyPlan);
+  badPath.steps[1].input.body.$ref.path = "items[0].privateValue";
+  assert.throws(() => normalizePlan(badPath), /matching typed output/);
+
+  const badMetadata = structuredClone(dependencyPlan);
+  badMetadata.steps[1].outputType = "Checklist";
+  assert.throws(() => normalizePlan(badMetadata), /tool contract/);
+});
+
+test("the deterministic scheduler resolves typed outputs and completes local tools in dependency order", async () => {
+  const plan = normalizePlan(dependencyPlan);
+  const states = plan.steps.map((step, position) => ({ stepId: step.id, position, status: "pending" }));
+  const traces = [];
+  assert.equal(nextReadyStepIndex(plan, states), 0);
+  assert.throws(() => assertStepReady(plan, states, 1), /dependency-ready/);
+  await assert.rejects(() => executeApprovedStep({ plan, stepIndex: 1, approved: true }), /Prerequisite/);
+
+  const order = [];
+  while (true) {
+    const index = nextReadyStepIndex(plan, states);
+    if (index < 0) break;
+    assert.equal(assertStepReady(plan, states, index), index);
+    const outcome = await executeApprovedStep({ plan, stepIndex: index, approved: true, completedTraces: traces, fetchImpl: async () => {
+      throw new Error("Offline evaluation must not access the network.");
+    } });
+    assert.equal(outcome.status, "done", outcome.error);
+    order.push(plan.steps[index].id);
+    states[index].status = "done";
+    traces.push(outcome.step);
+    if (plan.steps[index].id === "step-2") {
+      assert.equal(outcome.step.input.body, "Confirm a rain-safe venue");
+      assert.deepEqual(outcome.step.inputBindings, [{
+        field: "input.body", stepId: "step-1", path: "items[0].text", type: "string", value: "Confirm a rain-safe venue",
+      }]);
+    }
+    if (plan.steps[index].id === "step-3") assert.equal(outcome.step.observation.result, 36);
+  }
+  assert.deepEqual(order, ["step-1", "step-2", "step-3"]);
+  assert.equal(states.every((state) => state.status === "done"), true);
+});
+
+test("typed input references cannot bind to a completed trace from an older plan revision", async () => {
+  const plan = normalizePlan(dependencyPlan);
+  const oldChecklist = { kind: "checklist", count: 1, items: [{ text: "Old revision text", priority: "high", completed: false }] };
+  const currentChecklist = { kind: "checklist", count: 1, items: [{ text: "Current revision text", priority: "high", completed: false }] };
+  const outcome = await executeApprovedStep({
+    plan,
+    stepIndex: 1,
+    approved: true,
+    planRevision: 2,
+    completedTraces: [
+      { stepId: "step-1", revision: 1, status: "done", observation: oldChecklist },
+      { stepId: "step-1", revision: 2, status: "done", observation: currentChecklist },
+    ],
+  });
+  assert.equal(outcome.status, "done");
+  assert.equal(outcome.step.input.body, "Current revision text");
+});
+
+test("tool output validation rejects malformed values and unsafe source URLs", () => {
+  assert.throws(() => validateToolOutput("draft", { kind: "draft", title: "A", body: "two words", wordCount: 1 }), /declared contract/);
+  assert.throws(() => validateToolOutput("checklist", { kind: "checklist", count: "1", items: [{ text: "Review", priority: "high", completed: false }] }), /declared contract/);
+  assert.throws(() => validateToolOutput("public_search", {
+    kind: "public_search", provider: "Wikipedia", query: "meetup", attempts: 1,
+    results: [{ title: "bad", snippet: "untrusted", url: "https://attacker.example/result" }],
+  }), /declared contract/);
 });
 
 test("Workers AI falls back once when its primary response fails plan schema validation", async (t) => {
@@ -202,7 +315,10 @@ test("calculator handles precedence without eval and rejects unsafe expressions"
 
 test("a tool step requires approval and returns its actual bounded observation", async () => {
   await assert.rejects(() => executeApprovedStep({ plan: basePlan, stepIndex: 0, approved: false }), /explicitly approve/);
-  const outcome = await executeApprovedStep({ plan: basePlan, stepIndex: 2, approved: true });
+  await assert.rejects(() => executeApprovedStep({ plan: basePlan, stepIndex: 2, approved: true }), /Prerequisite/);
+  const outcome = await executeApprovedStep({ plan: basePlan, stepIndex: 2, approved: true, completedTraces: [
+    { stepId: "step-1", status: "done" }, { stepId: "step-2", status: "done" },
+  ] });
   assert.equal(outcome.status, "done");
   assert.equal(outcome.step.observation.kind, "draft");
   assert.equal(outcome.step.observation.wordCount, 9);
@@ -244,19 +360,33 @@ test("session cookie is secure and D1-backed tasks persist through ordered appro
   response = await handleApiRequest(makeRequest(`/api/tasks/${task.id}/approve`, { method: "POST", cookie, body: { revision: task.revision, approved: false } }), env);
   assert.equal(response.status, 400, "approval must be explicit");
 
+  const tools = mockLiveTools();
+  response = await handleApiRequest(makeRequest(`/api/tasks/${task.id}/execute-step`, {
+    method: "POST", cookie, body: { revision: task.revision, stepIndex: 1 },
+  }), env, tools.fetchImpl);
+  assert.equal(response.status, 409, "the API rejects tool execution before approval");
+  assert.equal(tools.requests.length, 0, "approval bypass attempts make no tool requests");
+
   response = await handleApiRequest(makeRequest(`/api/tasks/${task.id}/approve`, { method: "POST", cookie, body: { revision: task.revision, approved: true } }), env);
   body = await read(response);
   assert.equal(response.status, 200);
   assert.equal(body.task.status, "approved");
 
-  const tools = mockLiveTools();
-  for (let stepIndex = 0; stepIndex < editedPlan.steps.length; stepIndex += 1) {
+  response = await handleApiRequest(makeRequest(`/api/tasks/${task.id}/save-plan`, {
+    method: "POST", cookie, body: { revision: task.revision, plan: editedPlan },
+  }), env);
+  assert.equal(response.status, 409, "an approved revision cannot be edited without a new pending revision");
+
+  const order = [];
+  while (body.task.nextStepIndex !== null) {
+    const stepIndex = body.task.nextStepIndex;
     response = await handleApiRequest(makeRequest(`/api/tasks/${task.id}/execute-step`, {
       method: "POST", cookie, body: { revision: task.revision, stepIndex },
     }), env, tools.fetchImpl);
     body = await read(response);
     assert.equal(response.status, 200, JSON.stringify(body));
     assert.equal(body.trace.position, stepIndex);
+    order.push(stepIndex);
     if (stepIndex === 0) {
       assert.equal(body.trace.observation.provider, "Wikipedia");
       assert.match(body.trace.observation.results[0].snippet, /city is in Telangana & India/);
@@ -267,10 +397,17 @@ test("session cookie is secure and D1-backed tasks persist through ordered appro
       assert.equal(body.trace.observation.forecast.length, 2);
     }
   }
+  assert.deepEqual(order, [1, 0, 2], "execution follows dependencies with stable plan-position tie breaking");
   assert.equal(body.task.status, "done");
   assert.deepEqual(body.task.steps.map((step) => step.status), ["done", "done", "done"]);
   assert.equal(body.task.traces.length, 3);
   assert.equal(tools.requests.length, 3, "Wikipedia and the two Open-Meteo endpoints were called with bounded fetches");
+
+  response = await handleApiRequest(makeRequest(`/api/tasks/${task.id}/execute-step`, {
+    method: "POST", cookie, body: { revision: task.revision, stepIndex: 2 },
+  }), env, tools.fetchImpl);
+  assert.equal(response.status, 409, "a completed step cannot be replayed");
+  assert.equal(tools.requests.length, 3, "replaying a completed step does not repeat its tools");
 
   response = await handleApiRequest(makeRequest(`/api/tasks/${task.id}` , { cookie }), env);
   body = await read(response);
@@ -313,6 +450,7 @@ test("tool failure is traced, retried once, and produces a replacement plan requ
   assert.equal(response.status, 200);
   assert.equal(body.trace.status, "failed");
   assert.equal(body.trace.attempts, 2);
+  assert.equal(failingTools.requests.length, 2, "a failed tool call is retried exactly once");
   assert.equal(body.autoReplanned, true);
   assert.match(body.recoveryNote, /Review and approve/);
   assert.equal(body.task.status, "pending");
@@ -322,12 +460,23 @@ test("tool failure is traced, retried once, and produces a replacement plan requ
   assert.equal(body.task.traces[0].observation.error.includes("one retry"), true);
   assert.equal(ai.calls.length, 2);
 
+  response = await handleApiRequest(makeRequest(`/api/tasks/${task.id}/execute-step`, {
+    method: "POST", cookie, body: { revision: 2, stepIndex: 0 },
+  }), env, failingTools.fetchImpl);
+  assert.equal(response.status, 409, "the replacement plan has no inherited approval");
+  response = await handleApiRequest(makeRequest(`/api/tasks/${task.id}/execute-step`, {
+    method: "POST", cookie, body: { revision: 1, stepIndex: 0 },
+  }), env, failingTools.fetchImpl);
+  assert.equal(response.status, 409, "approval for the previous revision cannot authorize its replacement");
+  assert.equal(failingTools.requests.length, 2, "invalidated approvals make no additional tool requests");
+
   response = await handleApiRequest(makeRequest(`/api/tasks/${task.id}/approve`, { method: "POST", cookie, body: { revision: 2, approved: true } }), env);
   assert.equal(response.status, 200);
   response = await handleApiRequest(makeRequest(`/api/tasks/${task.id}/execute-step`, { method: "POST", cookie, body: { revision: 2, stepIndex: 0 } }), env, failingTools.fetchImpl);
   const secondFailure = await read(response);
   assert.equal(response.status, 200);
   assert.equal(secondFailure.trace.status, "failed");
+  assert.equal(failingTools.requests.length, 4, "a second approved run is retried once, then stopped");
   assert.equal(secondFailure.autoReplanned, false);
   assert.equal(secondFailure.task.status, "failed");
   assert.equal(secondFailure.task.revision, 2);

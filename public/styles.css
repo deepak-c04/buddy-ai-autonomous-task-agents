@@ -272,8 +272,8 @@ h1 span { color: var(--teal); }
 .state-pill.status-cancelled { color: #7c8580; background: #f4f5f4; border-color: #e3e6e4; }
 .plan-meta { display: flex; flex-wrap: wrap; gap: 8px 13px; color: #9aa5a0; font: 8px "DM Mono", monospace; margin: 10px 0 18px; }
 .edit-label { display: grid; gap: 5px; color: #84928c; font: 9px "DM Mono", monospace; margin: 12px 0 5px; }
-.plan-title-input, .plan-summary-input, .step-title-input, .step-input, .step-tool-select, .clarification-content textarea, .replan-box textarea { width: 100%; border: 1px solid #e4eae5; background: #fbfcfa; border-radius: 8px; color: #40564f; outline: none; }
-.plan-title-input:focus, .plan-summary-input:focus, .step-title-input:focus, .step-input:focus, .step-tool-select:focus, .clarification-content textarea:focus, .replan-box textarea:focus { border-color: #9bc6b3; box-shadow: 0 0 0 3px rgba(59, 139, 112, .08); }
+.plan-title-input, .plan-summary-input, .step-title-input, .step-input, .step-tool-select, .step-dependencies, .clarification-content textarea, .replan-box textarea { width: 100%; border: 1px solid #e4eae5; background: #fbfcfa; border-radius: 8px; color: #40564f; outline: none; }
+.plan-title-input:focus, .plan-summary-input:focus, .step-title-input:focus, .step-input:focus, .step-tool-select:focus, .step-dependencies:focus, .clarification-content textarea:focus, .replan-box textarea:focus { border-color: #9bc6b3; box-shadow: 0 0 0 3px rgba(59, 139, 112, .08); }
 .plan-title-input { padding: 9px 10px; font: 600 14px "Manrope", sans-serif; }
 .plan-summary-input { padding: 9px 10px; resize: vertical; font: 10px/1.55 "DM Sans", sans-serif; }
 .plan-steps { margin-top: 17px; }
@@ -288,6 +288,8 @@ h1 span { color: var(--teal); }
 .step-editor-fields { display: grid; grid-template-columns: minmax(130px, .7fr) minmax(0, 1.7fr); gap: 10px; margin-left: 36px; }
 .step-tool-select { padding: 7px 8px; font: 9px "DM Mono", monospace; }
 .step-input { resize: vertical; min-height: 70px; padding: 8px; font: 9px/1.5 "DM Mono", monospace; }
+.step-dependencies { padding: 7px 8px; font: 9px "DM Mono", monospace; }
+.step-contract { margin: 0; align-self: center; color: #84928c; font: 8px "DM Mono", monospace; }
 .clarification-box { display: grid; grid-template-columns: 27px minmax(0, 1fr); gap: 11px; margin: 17px 0; padding: 14px; background: #f8f5fc; border: 1px solid #e8dff2; border-radius: 10px; }
 .clarification-mark { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 8px; background: #eae2f4; color: #705e95; font-weight: 700; }
 .clarification-content strong { font-size: 11px; color: #574c6d; }

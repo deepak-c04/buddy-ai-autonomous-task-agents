@@ -72,8 +72,10 @@ function planFromEditor() {
     let input;
     try { input = JSON.parse(row.querySelector(".step-input").value); } catch { throw new Error("Each step input must be valid JSON."); }
     return {
+      id: row.dataset.stepId,
       title: row.querySelector(".step-title-input").value,
       tool: row.querySelector(".step-tool-select").value,
+      dependsOn: row.querySelector(".step-dependencies").value.split(/[\s,]+/).filter(Boolean),
       input,
     };
   });
@@ -86,6 +88,7 @@ function planFromEditor() {
 
 function createEditableStep(step, index, total, locked) {
   const row = make("li", `editable-step ${statusClass(activeTask.steps[index]?.status)}`);
+  row.dataset.stepId = step.id;
   const head = make("div", "editable-step-head");
   head.append(make("span", "step-index", String(index + 1).padStart(2, "0")));
   const title = document.createElement("input");
@@ -135,7 +138,15 @@ function createEditableStep(step, index, total, locked) {
   input.setAttribute("aria-label", `Step ${index + 1} tool input JSON`);
   input.disabled = locked;
   inputLabel.append(input);
-  toolRow.append(toolLabel, inputLabel);
+  const dependencyLabel = make("label", "edit-label", "Depends on · step IDs (blank means none)");
+  const dependencies = document.createElement("input");
+  dependencies.className = "step-dependencies";
+  dependencies.value = (step.dependsOn || []).join(", ");
+  dependencies.setAttribute("aria-label", `Step ${index + 1} dependencies`);
+  dependencies.disabled = locked;
+  dependencyLabel.append(dependencies);
+  const contract = make("p", "step-contract", `${step.id || `step-${index + 1}`} · ${step.inputType || step.tool} → ${step.outputType || "validated output"}`);
+  toolRow.append(toolLabel, inputLabel, dependencyLabel, contract);
   row.append(head, toolRow);
   return row;
 }
@@ -263,7 +274,7 @@ function renderTraces(task) {
     }
     const details = make("details", "trace-details");
     details.append(make("summary", "", `Actual tool trace · ${trace.tool} · ${trace.durationMs} ms · ${trace.attempts} attempt(s)`));
-    details.append(make("pre", "", JSON.stringify({ input: trace.input, observation: trace.observation, status: trace.status }, null, 2)));
+    details.append(make("pre", "", JSON.stringify({ inputType: trace.inputType, outputType: trace.outputType, plannedInput: trace.plannedInput, input: trace.input, inputBindings: trace.inputBindings, observation: trace.observation, status: trace.status }, null, 2)));
     card.append(body, details);
     cards.append(card);
   }
@@ -448,7 +459,10 @@ runButton.addEventListener("click", async () => {
     renderTask(task);
     setExecutionMessage("Approval saved. Running one step at a time; each actual tool observation is recorded below.");
 
-    for (let index = 0; index < task.plan.steps.length; index += 1) {
+    let executedSteps = 0;
+    while (executedSteps < task.plan.steps.length) {
+      const index = task.nextStepIndex;
+      if (!Number.isInteger(index)) break;
       task = {
         ...task,
         status: "running",
@@ -466,7 +480,8 @@ runButton.addEventListener("click", async () => {
         setExecutionMessage(result.recoveryNote || "This step failed. Review the observation or add information to replan.", "error");
         break;
       }
-      setExecutionMessage(index === task.plan.steps.length - 1 ? "All approved steps finished. Review the recorded observations." : `Step ${index + 1} finished. Continuing in order…`);
+      executedSteps += 1;
+      setExecutionMessage(task.status === "done" ? "All dependency-ready steps finished. Review the recorded observations." : `Step ${index + 1} finished. Continuing with the next dependency-ready step…`);
     }
   } catch (error) {
     setExecutionMessage(error.message, "error");

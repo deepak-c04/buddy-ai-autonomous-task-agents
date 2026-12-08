@@ -9,6 +9,7 @@
     "dev:ollama": "npm run dev:local",
     "check": "node --check src/index.js && node --check src/store.js && node --check src/integrations.js && node --check src/workflow.js && node --check src/local-d1.js && node --check src/local-server.js && node --check src/neon-d1.js && node --check src/request-budget.js && node --check src/vercel-ai.js && node --check src/vercel-runtime.js && node --check 'api/[...path].js' && node --check public/app.js && node --experimental-sqlite --test",
     "test": "node --experimental-sqlite --test",
+    "eval:offline": "node scripts/evaluate-offline.js",
     "deploy:dry": "wrangler deploy --dry-run",
     "deploy": "wrangler deploy"
   },

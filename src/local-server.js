@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { mkdir } from "node:fs/promises";
 import { readFile } from "node:fs/promises";
-import { extname, resolve, sep } from "node:path";
+import { dirname, extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { handleApiRequest } from "./index.js";
 import { LocalD1 } from "./local-d1.js";
@@ -9,11 +9,11 @@ import { LocalD1 } from "./local-d1.js";
 const PROJECT_DIR = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const PUBLIC_DIR = resolve(PROJECT_DIR, "public");
 const DATA_DIR = resolve(PROJECT_DIR, ".local");
-const DATABASE_PATH = resolve(DATA_DIR, "buddy-local.sqlite");
+const DATABASE_PATH = resolve(PROJECT_DIR, process.env.BUDDY_LOCAL_DB_PATH || ".local/buddy-local.sqlite");
 const MAX_BODY_BYTES = 16_000;
 const PORT = Number(process.env.PORT || 8789);
 
-await mkdir(DATA_DIR, { recursive: true });
+await mkdir(dirname(DATABASE_PATH), { recursive: true });
 const DB = new LocalD1(DATABASE_PATH);
 const env = {
   DB,
