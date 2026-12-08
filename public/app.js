@@ -10,6 +10,10 @@ const approveCheck = document.querySelector("#approve-check");
 const runButton = document.querySelector("#run-button");
 const historyList = document.querySelector("#history-list");
 const promptChips = [...document.querySelectorAll(".prompt-chip")];
+const voiceButton = document.querySelector("#voice-button");
+const voiceButtonLabel = document.querySelector("#voice-button-label");
+const voiceStatus = document.querySelector("#voice-status");
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 let activeTask = null;
 let isExecuting = false;
@@ -17,6 +21,10 @@ let reminderTimer = null;
 let hostedDemoOnly = false;
 let hostedDemoGoal = "";
 let storageProvider = "persistent task database";
+let voiceRecognition = null;
+let voicePrefix = "";
+let voiceTranscript = "";
+let voiceHadError = false;
 
 function make(tag, className, text) {
   const element = document.createElement(tag);
@@ -29,6 +37,95 @@ function setNotice(message = "", kind = "info") {
   notice.textContent = message;
   notice.dataset.kind = kind;
   notice.hidden = !message;
+}
+
+function setVoiceButtonState(listening) {
+  voiceButton.setAttribute("aria-pressed", String(listening));
+  voiceButtonLabel.textContent = listening ? "Stop listening" : "Speak your goal";
+  voiceButton.setAttribute("aria-label", listening ? "Stop voice input" : "Speak your goal");
+}
+
+function configureVoiceInput() {
+  if (hostedDemoOnly) {
+    voiceButton.disabled = true;
+    voiceButtonLabel.textContent = "Voice disabled in hosted sample";
+    voiceStatus.textContent = "Voice input is off for the hosted sample. Use Buddy's local preview for dictation.";
+    return;
+  }
+  if (!SpeechRecognition) {
+    voiceButton.disabled = true;
+    voiceButtonLabel.textContent = "Voice unavailable";
+    voiceStatus.textContent = "This browser does not support speech recognition. Type your goal instead.";
+    return;
+  }
+  voiceButton.disabled = false;
+  setVoiceButtonState(false);
+  voiceStatus.textContent = "Your browser may send audio to its speech service. Buddy receives only the transcript when you submit your goal.";
+}
+
+function startVoiceInput() {
+  if (hostedDemoOnly || !SpeechRecognition) return;
+  if (voiceRecognition) {
+    voiceStatus.textContent = "Stopping speech input…";
+    voiceRecognition.stop();
+    return;
+  }
+
+  voicePrefix = goalInput.value.trim();
+  voiceTranscript = "";
+  voiceHadError = false;
+  try {
+    const recognition = new SpeechRecognition();
+    voiceRecognition = recognition;
+    recognition.lang = navigator.language || "en-US";
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+    setVoiceButtonState(true);
+    voiceStatus.textContent = "Starting microphone access…";
+
+    recognition.onstart = () => {
+      voiceStatus.textContent = "Listening… say your goal, then tap Stop listening or pause.";
+    };
+    recognition.onresult = (event) => {
+      const results = Array.from(event.results || []);
+      const finalParts = results.filter((result) => result.isFinal).map((result) => result[0]?.transcript?.trim()).filter(Boolean);
+      const interimParts = results.filter((result) => !result.isFinal).map((result) => result[0]?.transcript?.trim()).filter(Boolean);
+      voiceTranscript = finalParts.join(" ").replace(/\s+/g, " ").trim();
+      if (voiceTranscript) {
+        goalInput.value = [voicePrefix, voiceTranscript].filter(Boolean).join(" ").slice(0, goalInput.maxLength || 1200);
+        goalInput.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      voiceStatus.textContent = interimParts.length
+        ? `Listening: ${interimParts.join(" ")}`
+        : voiceTranscript ? "Speech recognized. Review the goal before submitting." : "Listening…";
+    };
+    recognition.onerror = (event) => {
+      voiceHadError = true;
+      const messages = {
+        "not-allowed": "Microphone or speech permission was denied. Check your browser settings.",
+        "service-not-allowed": "The browser denied access to its speech-recognition service.",
+        "no-speech": "No speech was detected. Tap the mic and try again.",
+        "audio-capture": "No microphone is available to the browser.",
+        network: "The browser speech service is unavailable. Try again or type your goal.",
+        aborted: "Voice input was stopped.",
+      };
+      voiceStatus.textContent = messages[event.error] || "Voice input could not start. Try again or type your goal.";
+    };
+    recognition.onend = () => {
+      voiceRecognition = null;
+      setVoiceButtonState(false);
+      if (voiceHadError) return;
+      voiceStatus.textContent = voiceTranscript
+        ? "Speech added to your goal. Review or edit it, then make your plan."
+        : "No speech was transcribed. Tap the mic to try again or type your goal.";
+    };
+    recognition.start();
+  } catch {
+    voiceRecognition = null;
+    setVoiceButtonState(false);
+    voiceStatus.textContent = "Voice input could not start. Check microphone permission or type your goal.";
+  }
 }
 
 function setExecutionMessage(message = "", kind = "info") {
@@ -385,6 +482,7 @@ async function initialize() {
   storageProvider = health.storageProvider || "persistent task database";
   const aiProvider = health.aiProvider || "server-side AI";
   hostedDemoOnly = health.hostedDemoOnly === true;
+  configureVoiceInput();
   if (hostedDemoOnly) {
     hostedDemoGoal = String(health.demoGoal || "");
     goalInput.value = hostedDemoGoal;
@@ -411,6 +509,7 @@ async function initialize() {
 }
 
 goalInput.addEventListener("input", () => { charCount.textContent = `${goalInput.value.length} / 1200`; });
+voiceButton.addEventListener("click", startVoiceInput);
 promptChips.forEach((chip) => chip.addEventListener("click", () => {
   goalInput.value = chip.dataset.prompt;
   goalInput.dispatchEvent(new Event("input"));
@@ -419,6 +518,11 @@ promptChips.forEach((chip) => chip.addEventListener("click", () => {
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (voiceRecognition) {
+    voiceStatus.textContent = "Stop voice input and review the transcript before making your plan.";
+    voiceRecognition.stop();
+    return;
+  }
   setNotice();
   planButton.disabled = true;
   planButton.querySelector("span:first-child").textContent = "Thinking…";

@@ -53,6 +53,13 @@
           <form id="goal-form" class="goal-card">
             <label class="sr-only" for="goal">Describe your goal</label>
             <textarea id="goal" name="goal" maxlength="1200" placeholder="e.g. Plan a student meetup outdoors in Hyderabad this Saturday, with a checklist and a short invite." required></textarea>
+            <div class="voice-control">
+              <button class="voice-button" id="voice-button" type="button" disabled aria-pressed="false" aria-describedby="voice-status">
+                <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="12" rx="3"></rect><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7"></path></svg>
+                <span id="voice-button-label">Speak your goal</span>
+              </button>
+              <p class="voice-status" id="voice-status" role="status" aria-live="polite" aria-atomic="true">Checking voice input support…</p>
+            </div>
             <div class="reminder-field">
               <div><label for="remind-at">Add a reminder <span>optional</span></label><p>Stored with this task. In-app reminder appears when Buddy is open.</p></div>
               <input id="remind-at" type="datetime-local" aria-describedby="reminder-hint" />
