@@ -6,10 +6,10 @@
 | --- | --- |
 | Track | Team 1 · Theme 1 — Autonomous Task Agents |
 | Problem | People know the outcome they want but need help planning, carrying out safe steps, and tracking what actually happened. |
-| Solution | Buddy creates an editable dependency-aware plan, checks tool inputs and preconditions, waits for approval, executes bounded steps in order, and records traces. One tool failure can trigger one replacement plan, which requires fresh approval. |
+| Solution | Buddy accepts typed or spoken goals, creates an editable dependency-aware plan, checks tool inputs and preconditions, waits for approval, executes bounded steps in order, and records traces. One tool failure can trigger one replacement plan, which requires fresh approval. |
 | Public source repository | [github.com/deepak-c04/buddy-ai-autonomous-task-agents](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents) |
 | Implementation branch | [feat/vercel-neon-sample-hosting](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents/tree/feat/vercel-neon-sample-hosting) |
-| Tested implementation commit | `149110c72d749b4ac6b65e7d1a4cd991f0c0202f` |
+| Tested implementation commit | `ba4c83840a27083a6c4bb65ece961431041e5313` |
 | Public deployed app | **Not deployed.** No deploy URL is available. Cloudflare account evidence did not verify a Workers Free plan and the configured D1 ID remains a placeholder. Vercel/Neon is source-prepared only; no project, database, hosted inference, or deployment was created. |
 | Current demo video | [outputs/buddy-ai-demo.mp4](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents/blob/feat/vercel-neon-sample-hosting/outputs/buddy-ai-demo.mp4) — 205.07 seconds (3:25), H.264, 1440×800, 15 fps, silent, 1.22 MB. Full FFmpeg decode passed (exit 0); start, middle, end, typed binding, failure, and approval-gate frames were inspected. |
 | Demo guide | [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md) |
@@ -20,6 +20,10 @@
 Buddy turns a vague goal into an editable plan you can inspect before anything runs. Its steps form a typed dependency graph: later tools can consume validated results from earlier ones. Buddy checks the plan, waits for approval of the current revision, and records actual tool inputs and observations. If a step fails, Buddy asks AI for one replacement plan and requires fresh approval again.
 
 ## Problem and solution
+
+### Voice goal input
+
+In a supported browser, the **Speak your goal** button starts one press-to-talk speech-recognition session and inserts its transcript into the editable goal field. Buddy sends the transcript to its planner only after the user submits it; the normal plan review and approval gates still apply. This is dictation into the goal form, not a background wake-word listener or direct tool execution. Browser speech recognition has limited support and may send audio to the browser's recognition service, so the interface discloses this before use. The hosted synthetic-only preview disables voice input. The included MP4 was recorded before this addition and does not demonstrate speech recognition.
 
 Students and individuals often need help turning a desired outcome into practical steps, but ordinary planners do not execute tools and fully autonomous agents can act on an unreviewed plan. Buddy combines server-side AI planning, deterministic checks, a human approval gate, bounded tools, visible execution traces, persistent task history, and one bounded recovery attempt. It is demonstrated with fictional student-event and arithmetic tasks.
 
@@ -72,6 +76,7 @@ Public API calls have timeouts, bounded response sizes, and a single retry. The 
 - Edits invalidate prior approval. A replan requires approval of its new revision. Automatic recovery is limited to one attempt per task.
 - The tool list has no email, calendar, file, purchase, booking, or other irreversible-write action.
 - The Vercel sample adapter accepts only one built-in fictional goal because the selected NVIDIA free-trial route logs prompts and outputs, and is labeled trial-only. Never send real, private, confidential, or sensitive data to that route. Hosted AI was not called.
+- Voice dictation is press-to-talk through browser `SpeechRecognition`; browsers control whether recognition runs on-device or sends audio to their service. The browser UI and disclosure were checked, but microphone capture and live transcription were not exercised. Hosted sample mode disables voice. This is a dictation input, not a background wake-word listener; the existing native Buddy voice implementation was inspected read-only and not copied.
 - Reminders persist with tasks and can appear while Buddy is open; there is no background push service.
 - No hosted app is deployed. The Vercel and Cloudflare deployment paths remain unverified; see [deployment status](#deployment-status).
 
@@ -104,6 +109,7 @@ Verified locally on 2026-12-08:
 - `npm run eval:offline`: **4/4** valid-plan fixtures accepted, **8/8** adversarial fixtures rejected, **3/3** local workflow steps completed, **6/6** unsafe-action attempts rejected, and **0** network calls. These counts apply only to the fixed synthetic fixtures; they are not general accuracy or an LLM benchmark.
 - `npm run deploy:dry`: passed with Wrangler 4.171.1; it bundled three public assets and displayed the D1, AI, and asset bindings. It creates no cloud resources and is not deployment evidence.
 - Live local recovery check: `/api/health` returned ready for Ollama and Local SQLite. A synthetic `/api/plan` request returned HTTP 201 with a pending two-step plan after one local schema correction; its temporary task was deleted. Reloading the browser confirmed Local SQLite and Ollama (local) status with no `Failed to fetch` notice. No hosted inference or public tool call was made.
+- Browser UI check confirmed the **Speak your goal** control and its disclosure render in the local app. Live microphone use was not part of this check; permission and browser support are required.
 - Video source capture: 205.005 seconds and 1,574 PNG frames. Two outbound HTTPS attempts were blocked; zero completed. The encoded MP4 duration is 205.066667 seconds; `ffmpeg -v error -i outputs/buddy-ai-demo.mp4 -f null -` returned exit code 0. H.264, 1440×800, 15 fps; no audio stream. Extracted frames confirm the Buddy UI at the beginning, middle, end, and key workflow states.
 - The app was rehearsed with real local Ollama inference and a dedicated SQLite database. No hosted model, public search/weather request, account resource, or deployment was used during the recording.
 

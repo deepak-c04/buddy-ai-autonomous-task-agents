@@ -4,13 +4,13 @@ Buddy turns a plain-language goal into an editable dependency graph. It checks t
 
 **Hackathon track:** Team 1 · Theme 1 — Autonomous Task Agents
 
-**Verified implementation commit:** `149110c72d749b4ac6b65e7d1a4cd991f0c0202f` (dependency graph, typed contracts, revision-scoped execution, bounded local schema correction, tests, and offline evaluation).
+**Verified implementation commit:** `ba4c83840a27083a6c4bb65ece961431041e5313` (dependency graph, typed contracts, revision-scoped execution, bounded local schema correction, and press-to-dictate goal input).
 
 **Release state:** Source and local demo are ready. No hosted URL is claimed: see the [Cloudflare deployment gate](#cloudflare-deployment-gate) and the [prepared Vercel adapter](#vercel--neon-hosted-sample-adapter-prepared-not-deployed).
 
 **Current judge path:** [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md) is a rehearsed, three-minute local run of real Ollama planning, a typed dependency, approval, two local tools, and persistent history. It makes no live public tool calls.
 
-**Current video:** [`outputs/buddy-ai-demo.mp4`](outputs/buddy-ai-demo.mp4) is a verified 3:25 silent browser-page capture (205.07 seconds, H.264, 1440×800 at 15 fps). It shows real local Ollama planning, a typed checklist-to-draft binding, successful local tools, a deliberate calculator failure, the revision-2 fresh-approval gate, and SQLite history after reload. It uses fictional data and loopback services; no public tool or hosted AI call completed. FFmpeg decoded the complete MP4 and start, middle, and end frames were inspected.
+**Current video:** [`outputs/buddy-ai-demo.mp4`](outputs/buddy-ai-demo.mp4) is a verified 3:25 silent browser-page capture (205.07 seconds, H.264, 1440×800 at 15 fps). It shows real local Ollama planning, a typed checklist-to-draft binding, successful local tools, a deliberate calculator failure, the revision-2 fresh-approval gate, and SQLite history after reload. It predates the voice-input addition. It uses fictional data and loopback services; no public tool or hosted AI call completed. FFmpeg decoded the complete MP4 and start, middle, and end frames were inspected.
 
 **Earlier video:** [Watch the narrated 3:42 local walkthrough](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents/releases/latest/download/buddy-ai-demo.mp4). It shows a real Ollama plan and four actual tool traces from the earlier sequential MVP. It predates the dependency-graph upgrade, so use the current judge path above to demonstrate typed dependencies.
 
@@ -25,6 +25,7 @@ Buddy combines AI planning with a small allowlist of tools and an explicit appro
 ## What works
 
 - **Real AI plans.** The local demo uses the installed `qwen3.5:9b` model through a loopback-only Ollama endpoint. If its response fails plan validation, Buddy makes one bounded correction request to the same local model and then fails closed; it never switches to Workers AI. The Worker source calls its server-side Cloudflare Workers AI binding; remote inference has not been exercised. No model key or credential is sent to the browser.
+- **Voice goal entry.** Press **Speak your goal** to dictate into the editable goal field. Buddy sends nothing until you review the transcript and submit the form; tools still wait for plan approval. Browser support varies, and the browser may send audio to its speech service. Voice is disabled in the hosted synthetic-only preview.
 - **Dependency-aware plan graph.** Each step declares `dependsOn`, an input contract, and an output contract. A typed `$ref` can copy a validated output field from a direct prerequisite into the next tool input. Cycles, unknown dependencies, undeclared references, mismatched types, malformed inputs, and invalid tool outputs are rejected.
 - **Deterministic ready-step scheduler.** The server selects the first pending step whose prerequisites are done; the UI displays IDs, dependencies, tool contracts, and actual input bindings. Replanning scopes traces to the new revision so repeated step IDs cannot reuse stale results.
 - **Approval before execution.** No tool runs until the person explicitly approves the current plan revision. An approved plan cannot be edited in place; a replacement plan loses the old approval.
@@ -37,7 +38,7 @@ Buddy combines AI planning with a small allowlist of tools and an explicit appro
 
 **30-second pitch:** “Buddy turns a vague goal into a plan you can inspect and change. The plan is a typed dependency graph: a later step can use a validated result from an earlier one. Buddy checks each precondition, waits for approval of that exact plan, and shows the real inputs and observations as bounded tools run. If a step fails, it records the failure and asks for one replacement plan, which needs approval again.”
 
-**Three-minute path:** Start the local app and Ollama before judging. Enter the indoor study-group goal in [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md), let the real local model create its plan, set the first step to a checklist, and make the second step's draft body reference `step-1`'s `items[0].text`. Save, approve, run, open the trace, and reload to show SQLite history. This path was rehearsed locally with two successful local tools and no Wikipedia/Open-Meteo request.
+**Three-minute path:** Start the local app and Ollama before judging. Enter the indoor study-group goal in [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md), optionally dictate it with **Speak your goal**, review the transcript, and submit. Let the real local model create its plan, set the first step to a checklist, and make the second step's draft body reference `step-1`'s `items[0].text`. Save, approve, run, open the trace, and reload to show SQLite history. This path was rehearsed locally with two successful local tools and no Wikipedia/Open-Meteo request.
 
 **Three evidence-backed differentiators:**
 
@@ -180,6 +181,7 @@ Verified on 2026-12-08:
 - Live local recovery check: `/api/health` returned `ok: true` with Ollama and SQLite ready. A synthetic `/api/plan` request returned HTTP 201 with a pending two-step plan after one local schema correction; the temporary smoke-test task was deleted. The refreshed browser page showed Local SQLite and Ollama (local), with no `Failed to fetch` notice. No hosted model or public tool was called.
 - The current isolated browser recording uses local Ollama (`qwen3.5:9b`) and a separate SQLite file. It shows a typed checklist-to-draft reference, two completed local tools, a deliberately invalid calculator input, the actual failure trace, one real local AI replacement plan, and the fresh-approval gate. Reloading the browser reopened the saved task from SQLite. Browser HTTPS requests were blocked; no public tool, hosted model, credentials, or real personal data were used.
 - The refreshed MP4 is 205.07 seconds (3:25), H.264 at 1440×800 and 15 fps, silent, and 1.22 MB. The PNG capture log records 205.005 seconds and 1,574 frames; two external HTTPS attempts were blocked and zero external browser requests completed. FFmpeg full decode returned exit code 0, and extracted start, dependency, successful tool, approval-gate, and ending frames were inspected.
+- The refreshed local browser UI shows the voice control and its audio disclosure. Actual microphone capture and spoken transcription were not exercised; clicking the control requires browser microphone permission and can invoke the browser's speech service.
 - A separate earlier local smoke run called Wikipedia and Open-Meteo after approval and completed a four-step event plan. That run is not Cloudflare Workers AI or hosted deployment evidence. The earlier public video shows that sequential MVP and is labeled historical above.
 
 See [`SUBMISSION.md`](SUBMISSION.md) for exact submission metadata and [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md) for the timed walkthrough.
@@ -203,6 +205,7 @@ The optional Vercel adapter declares `ai@7.1.1` (Apache-2.0; [upstream license](
 - No hosted app URL is available: the Cloudflare Free plan and isolated D1 are unverified, and the Vercel/Neon adapter remains source-only pending separately reviewed resource setup.
 - The Vercel/Neon adapter is source-only on `feat/vercel-neon-sample-hosting`; no project, database, deployment, or live model call has been made. Its model route is trial-only and limited to the built-in synthetic sample.
 - The demo uses local Ollama and local SQLite. Production Workers AI and remote D1 have not been exercised against Cloudflare.
+- Browser voice dictation depends on the browser's limited-availability `SpeechRecognition` API. Default recognition may send audio to the browser's service; Buddy receives only the editable transcript after submission. The microphone path was not exercised in this verification, and voice is disabled in hosted sample mode. See [MDN's SpeechRecognition documentation](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition).
 - Reminders are claimed while Buddy is open; there is no background push service. Browser notifications require the user's browser permission.
 - Public search is Wikipedia only. Weather forecasts depend on Open-Meteo coverage and forecast horizon.
 - Tool execution is deliberately limited to read-only lookups and local text/math helpers. Buddy does not email, book, purchase, access files, or change calendars.

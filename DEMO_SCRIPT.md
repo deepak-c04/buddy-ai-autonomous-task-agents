@@ -18,7 +18,7 @@ Open <http://127.0.0.1:8789>. Confirm the status shows `Ollama (local)` and `Loc
 
 ### Three-minute live path
 
-1. Enter: “Plan a fictional indoor study group for six classmates. Prepare a checklist and a short invitation using only local tools. Do not search the web or check weather.” Generate the plan with local Ollama.
+1. Enter: “Plan a fictional indoor study group for six classmates. Prepare a checklist and a short invitation using only local tools. Do not search the web or check weather.” Optionally press **Speak your goal**, dictate that goal, and review the transcript before submitting. Generate the plan with local Ollama. The verified MP4 predates voice input and does not show microphone use.
 2. In the editor, set step one to `checklist` with an `items` list. Set step two to `draft`; set its body to a typed reference to step one’s `items[0].text`, type `string`, and add step one as its dependency.
 3. Save edits and confirm the plan remains pending. Check the approval box and run. Show the checklist and draft results, then expand the draft trace to show the resolved input binding.
 4. Reload the page. Show the completed task in Recent tasks from SQLite.
