@@ -4,7 +4,7 @@ Buddy turns a plain-language goal into an editable dependency graph. It checks t
 
 **Hackathon track:** Team 1 · Theme 1 — Autonomous Task Agents
 
-**Verified implementation commit:** `936c592b40925b867525cbd980a065b91874b55a` (dependency graph, typed contracts, revision-scoped execution, tests, and offline evaluation).
+**Verified implementation commit:** `149110c72d749b4ac6b65e7d1a4cd991f0c0202f` (dependency graph, typed contracts, revision-scoped execution, bounded local schema correction, tests, and offline evaluation).
 
 **Release state:** Source and local demo are ready. No hosted URL is claimed: see the [Cloudflare deployment gate](#cloudflare-deployment-gate) and the [prepared Vercel adapter](#vercel--neon-hosted-sample-adapter-prepared-not-deployed).
 
@@ -24,7 +24,7 @@ Buddy combines AI planning with a small allowlist of tools and an explicit appro
 
 ## What works
 
-- **Real AI plans.** The local demo uses the installed `qwen3.5:9b` model through a loopback-only Ollama endpoint. The Worker source calls its server-side Cloudflare Workers AI binding; remote inference has not been exercised. No model key or credential is sent to the browser.
+- **Real AI plans.** The local demo uses the installed `qwen3.5:9b` model through a loopback-only Ollama endpoint. If its response fails plan validation, Buddy makes one bounded correction request to the same local model and then fails closed; it never switches to Workers AI. The Worker source calls its server-side Cloudflare Workers AI binding; remote inference has not been exercised. No model key or credential is sent to the browser.
 - **Dependency-aware plan graph.** Each step declares `dependsOn`, an input contract, and an output contract. A typed `$ref` can copy a validated output field from a direct prerequisite into the next tool input. Cycles, unknown dependencies, undeclared references, mismatched types, malformed inputs, and invalid tool outputs are rejected.
 - **Deterministic ready-step scheduler.** The server selects the first pending step whose prerequisites are done; the UI displays IDs, dependencies, tool contracts, and actual input bindings. Replanning scopes traces to the new revision so repeated step IDs cannot reuse stale results.
 - **Approval before execution.** No tool runs until the person explicitly approves the current plan revision. An approved plan cannot be edited in place; a replacement plan loses the old approval.
@@ -167,15 +167,17 @@ Run the current source checks:
 
 ```sh
 npm run check
+npm run test
 npm run eval:offline
 npm run deploy:dry
 ```
 
 Verified on 2026-12-08:
 
-- `npm run check` passed all JavaScript syntax checks and **25 tests, 0 failures**. Coverage includes malformed dependency graphs, cycles, missing dependencies, typed references, stale outputs across revisions, approval invalidation/bypass attempts, ordered tool execution, retry/idempotency, failure/replan once, D1-backed history, reminders, the hosted model/provider allowlist, quota handling, and Neon adapter behavior. Hosted adapter tests use fakes; no live Neon or Vercel AI request was made.
+- `npm run check` passed all JavaScript syntax checks and **27 tests, 0 failures**; `npm run test` independently passed **27/27**. Coverage includes malformed dependency graphs, cycles, missing dependencies, typed references, stale outputs across revisions, approval invalidation/bypass attempts, ordered tool execution, retry/idempotency, bounded local Ollama schema correction, failure/replan once, D1-backed history, reminders, the hosted model/provider allowlist, quota handling, and Neon adapter behavior. Hosted adapter tests use fakes; no live Neon or Vercel AI request was made.
 - `npm run eval:offline` passed its fixed synthetic fixtures: 4/4 valid plan fixtures accepted, 8/8 adversarial plans rejected, 3/3 local workflow steps completed, and 6/6 unsafe-action attempts rejected; network calls: 0. These counts describe only the listed cases, not general accuracy or an LLM benchmark.
 - `npm run deploy:dry` passed. Wrangler 4.171.1 bundled 3 public assets and showed the D1, AI, and assets bindings. This local dry run did not create or deploy cloud resources and does not test the separate Vercel function.
+- Live local recovery check: `/api/health` returned `ok: true` with Ollama and SQLite ready. A synthetic `/api/plan` request returned HTTP 201 with a pending two-step plan after one local schema correction; the temporary smoke-test task was deleted. The refreshed browser page showed Local SQLite and Ollama (local), with no `Failed to fetch` notice. No hosted model or public tool was called.
 - The current isolated browser recording uses local Ollama (`qwen3.5:9b`) and a separate SQLite file. It shows a typed checklist-to-draft reference, two completed local tools, a deliberately invalid calculator input, the actual failure trace, one real local AI replacement plan, and the fresh-approval gate. Reloading the browser reopened the saved task from SQLite. Browser HTTPS requests were blocked; no public tool, hosted model, credentials, or real personal data were used.
 - The refreshed MP4 is 205.07 seconds (3:25), H.264 at 1440×800 and 15 fps, silent, and 1.22 MB. The PNG capture log records 205.005 seconds and 1,574 frames; two external HTTPS attempts were blocked and zero external browser requests completed. FFmpeg full decode returned exit code 0, and extracted start, dependency, successful tool, approval-gate, and ending frames were inspected.
 - A separate earlier local smoke run called Wikipedia and Open-Meteo after approval and completed a four-step event plan. That run is not Cloudflare Workers AI or hosted deployment evidence. The earlier public video shows that sequential MVP and is labeled historical above.

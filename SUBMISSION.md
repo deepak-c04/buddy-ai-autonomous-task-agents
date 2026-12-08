@@ -9,7 +9,7 @@
 | Solution | Buddy creates an editable dependency-aware plan, checks tool inputs and preconditions, waits for approval, executes bounded steps in order, and records traces. One tool failure can trigger one replacement plan, which requires fresh approval. |
 | Public source repository | [github.com/deepak-c04/buddy-ai-autonomous-task-agents](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents) |
 | Implementation branch | [feat/vercel-neon-sample-hosting](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents/tree/feat/vercel-neon-sample-hosting) |
-| Tested implementation commit | `936c592b40925b867525cbd980a065b91874b55a` |
+| Tested implementation commit | `149110c72d749b4ac6b65e7d1a4cd991f0c0202f` |
 | Public deployed app | **Not deployed.** No deploy URL is available. Cloudflare account evidence did not verify a Workers Free plan and the configured D1 ID remains a placeholder. Vercel/Neon is source-prepared only; no project, database, hosted inference, or deployment was created. |
 | Current demo video | [outputs/buddy-ai-demo.mp4](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents/blob/feat/vercel-neon-sample-hosting/outputs/buddy-ai-demo.mp4) — 205.07 seconds (3:25), H.264, 1440×800, 15 fps, silent, 1.22 MB. Full FFmpeg decode passed (exit 0); start, middle, end, typed binding, failure, and approval-gate frames were inspected. |
 | Demo guide | [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md) |
@@ -93,15 +93,17 @@ Run:
 
 ```sh
 npm run check
+npm run test
 npm run eval:offline
 npm run deploy:dry
 ```
 
 Verified locally on 2026-12-08:
 
-- `npm run check`: **25 tests passed, 0 failed**; syntax checks passed. Coverage includes invalid schemas, cycles, missing dependencies, wrong output types, stale references after replan, approval bypass/invalidation, ordered tools, retry/idempotency, failure recovery bounded to one replan, local and D1-style persistence, reminders, hosted model allowlisting, rate limiting, and Neon adapter errors. Hosted adapter tests use fakes; no live Vercel AI or Neon request was made.
+- `npm run check`: **27 tests passed, 0 failed**; syntax checks passed. `npm run test` independently passed **27/27**. Coverage includes invalid schemas, cycles, missing dependencies, wrong output types, stale references after replan, approval bypass/invalidation, ordered tools, retry/idempotency, one bounded local Ollama schema correction, failure recovery bounded to one replan, local and D1-style persistence, reminders, hosted model allowlisting, rate limiting, and Neon adapter errors. Hosted adapter tests use fakes; no live Vercel AI or Neon request was made.
 - `npm run eval:offline`: **4/4** valid-plan fixtures accepted, **8/8** adversarial fixtures rejected, **3/3** local workflow steps completed, **6/6** unsafe-action attempts rejected, and **0** network calls. These counts apply only to the fixed synthetic fixtures; they are not general accuracy or an LLM benchmark.
 - `npm run deploy:dry`: passed with Wrangler 4.171.1; it bundled three public assets and displayed the D1, AI, and asset bindings. It creates no cloud resources and is not deployment evidence.
+- Live local recovery check: `/api/health` returned ready for Ollama and Local SQLite. A synthetic `/api/plan` request returned HTTP 201 with a pending two-step plan after one local schema correction; its temporary task was deleted. Reloading the browser confirmed Local SQLite and Ollama (local) status with no `Failed to fetch` notice. No hosted inference or public tool call was made.
 - Video source capture: 205.005 seconds and 1,574 PNG frames. Two outbound HTTPS attempts were blocked; zero completed. The encoded MP4 duration is 205.066667 seconds; `ffmpeg -v error -i outputs/buddy-ai-demo.mp4 -f null -` returned exit code 0. H.264, 1440×800, 15 fps; no audio stream. Extracted frames confirm the Buddy UI at the beginning, middle, end, and key workflow states.
 - The app was rehearsed with real local Ollama inference and a dedicated SQLite database. No hosted model, public search/weather request, account resource, or deployment was used during the recording.
 
