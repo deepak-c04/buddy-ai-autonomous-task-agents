@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f5f1" />
+    <meta name="description" content="Turn a goal into a clear plan, review it, then run safe task tools with Buddy AI." />
+    <title>Buddy AI — make a plan, then make it happen</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/app.js" type="module"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Buddy AI home">
+          <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span class="brand-name">buddy<span>ai</span></span>
+        </a>
+        <div class="topbar-note"><span class="status-dot"></span> Your task co-pilot</div>
+        <a class="about-link" href="#how-it-works">How it works <span aria-hidden="true">↗</span></a>
+      </header>
+
+      <main>
+        <section class="hero">
+          <div class="hero-copy">
+            <p class="eyebrow"><span class="eyebrow-line"></span> AUTONOMOUS TASK AGENTS</p>
+            <h1>Big goal?<br /><span>Small next steps.</span></h1>
+            <p class="hero-description">Tell Buddy what you want to get done. It will shape a plan, wait for your okay, then handle the useful bits.</p>
+            <div class="hero-proof"><span class="proof-icon">✳</span><span>AI thinks. You decide. Safe tools do the work.</span></div>
+          </div>
+          <div class="hero-art" aria-hidden="true">
+            <div class="orbit orbit-one"></div>
+            <div class="orbit orbit-two"></div>
+            <div class="spark spark-one">✦</div><div class="spark spark-two">✳</div>
+            <div class="buddy-orb"><div class="orb-face"><span class="orb-eye"></span><span class="orb-eye"></span><span class="orb-smile"></span></div><div class="orb-shine"></div></div>
+            <div class="float-card float-plan"><span class="mini-check">✓</span><span>Plan made</span><span class="float-lines"><i></i><i></i><i></i></span></div>
+            <div class="float-card float-safe"><span class="safe-shield">⌁</span><span>Safe to run</span><span class="safe-pulse"></span></div>
+            <div class="orbit-caption">THINK <b>·</b> PLAN <b>·</b> DO</div>
+          </div>
+        </section>
+
+        <section class="workspace" aria-label="Task planner">
+          <div class="workspace-heading">
+            <div><p class="section-kicker">START WITH THE OUTCOME</p><h2>What do you want to get done?</h2></div>
+            <span class="step-label"><span>01</span> Goal</span>
+          </div>
+          <form id="goal-form" class="goal-card">
+            <label class="sr-only" for="goal">Describe your goal</label>
+            <textarea id="goal" name="goal" maxlength="1200" placeholder="e.g. Plan a student meetup outdoors in Hyderabad this Saturday, with a checklist and a short invite." required></textarea>
+            <div class="reminder-field">
+              <div><label for="remind-at">Add a reminder <span>optional</span></label><p>Stored with this task. In-app reminder appears when Buddy is open.</p></div>
+              <input id="remind-at" type="datetime-local" aria-describedby="reminder-hint" />
+              <span id="reminder-hint" class="sr-only">Browser alerts require your permission.</span>
+            </div>
+            <div class="goal-footer">
+              <span class="input-hint"><span class="hint-spark">✳</span> A little context helps Buddy make a better plan.</span>
+              <div class="goal-actions"><span id="char-count" class="char-count">0 / 1200</span><button class="primary-button" id="plan-button" type="submit"><span>Make my plan</span><span class="button-arrow" aria-hidden="true">↗</span></button></div>
+            </div>
+          </form>
+          <div class="quick-prompts" aria-label="Try an example">
+            <span>TRY:</span>
+            <button type="button" class="prompt-chip" data-prompt="Plan a student meetup outdoors in Hyderabad, India this Saturday, 2026-12-12. Check the weather, make a prep checklist, and draft a short invite.">Student meetup</button>
+            <button type="button" class="prompt-chip" data-prompt="Plan a focused 3-day study sprint for my biology exam. Make a checklist and a short daily reminder.">Study sprint</button>
+            <button type="button" class="prompt-chip" data-prompt="Help me plan a low-key birthday dinner for six people in Bengaluru, India. Include a checklist and draft invite.">Dinner plans</button>
+          </div>
+          <p class="privacy-line"><span class="privacy-lock">⌑</span><span id="privacy-copy">Goals and traces are saved to a persistent task database tied to your browser session. The AI receives your goal; approved lookups send only their edited search or location terms.</span></p>
+          <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
+        </section>
+
+        <section class="plan-section" id="plan-section" aria-labelledby="plan-heading" hidden>
+          <div class="workspace-heading plan-title-row">
+            <div><p class="section-kicker">YOUR PLAN IS READY</p><h2 id="plan-heading">Review and edit every step.</h2></div>
+            <span class="step-label"><span>02</span> Review</span>
+          </div>
+          <article class="plan-card">
+            <div class="plan-card-top"><div class="ai-pill"><span class="ai-star">✳</span> PLANNED WITH LIVE AI</div><span id="task-status-pill" class="state-pill status-pending">PENDING</span><span id="plan-id" class="plan-id"></span></div>
+            <div class="plan-meta"><span id="plan-model"></span><span id="plan-revision"></span></div>
+            <label id="plan-title-label" class="edit-label" for="plan-title-edit">Plan title</label><input id="plan-title-edit" class="plan-title-input" maxlength="100" />
+            <label id="plan-summary-label" class="edit-label" for="plan-summary-edit">Plan summary</label><textarea id="plan-summary-edit" class="plan-summary-input" maxlength="500" rows="2"></textarea>
+            <ol id="plan-steps" class="plan-steps"></ol>
+            <div class="clarification-box" id="clarification-box" hidden>
+              <div class="clarification-mark">?</div><div class="clarification-content"><strong>One more detail will help</strong><p id="clarification-question"></p><label for="clarification-input">Your answer</label><textarea id="clarification-input" rows="2" maxlength="700" placeholder="Add the city, date, or constraint Buddy needs."></textarea><button id="clarification-submit" class="primary-button" type="button"><span>Replan with this detail</span><span class="button-arrow" aria-hidden="true">↗</span></button></div>
+            </div>
+            <div class="approval-box">
+              <div class="approval-copy"><span class="approval-icon">✓</span><div><strong>You're in control</strong><p>Only the tools listed here will run. Wikipedia and Open-Meteo calls are read-only; drafts stay drafts. No messages, payments, or calendar changes.</p></div></div>
+            <div class="approval-actions"><button class="quiet-button cancel-plan" id="cancel-plan" type="button">Delete task</button><button class="secondary-button" id="save-plan" type="button">Save edits</button><label class="approval-check"><input id="approve-check" type="checkbox" /><span class="custom-check"></span><span>I reviewed and approve this plan</span></label><button class="primary-button run-button" id="run-button" type="button" disabled><span>Approve plan &amp; run</span><span class="button-arrow" aria-hidden="true">↗</span></button></div>
+            </div>
+            <div class="execution-message" id="execution-message" role="status" aria-live="polite"></div>
+            <div class="revision-history" id="revision-history" hidden><strong>Previous plan attempt</strong><div id="revision-history-content"></div></div>
+          </article>
+        </section>
+
+        <section class="results-section" id="results-section" aria-labelledby="results-heading" hidden>
+          <div class="workspace-heading">
+            <div><p class="section-kicker">YOUR TASK TRACE</p><h2 id="results-heading">Here’s what Buddy observed.</h2></div>
+            <span class="step-label complete-label"><span>03</span> Results</span>
+          </div>
+          <div class="results-topline"><div class="complete-mark" id="complete-mark">✓</div><div><h3 id="results-summary"></h3><p id="trace-meta" class="trace-meta"></p></div><button id="new-task" class="quiet-button" type="button">Start a new task <span aria-hidden="true">↗</span></button></div>
+          <div id="result-cards" class="result-cards"></div>
+          <div class="replan-box" id="replan-box">
+            <div><strong>New information or a failed step?</strong><p>Buddy can replan once after a tool error. Add a detail for a new reviewed plan.</p></div>
+            <label class="sr-only" for="replan-input">New information</label><textarea id="replan-input" rows="2" maxlength="700" placeholder="e.g. The meetup moved indoors, and the city is Hyderabad, India."></textarea>
+            <button id="replan-button" class="secondary-button" type="button">Replan with new information <span aria-hidden="true">↗</span></button>
+          </div>
+        </section>
+
+        <section class="history-section" id="history-section" aria-labelledby="history-heading">
+          <div class="workspace-heading"><div><p class="section-kicker" id="history-kicker">SAVED TASK HISTORY</p><h2 id="history-heading">Recent tasks</h2></div><span class="history-count" id="history-count">Loading history…</span></div>
+          <div class="reminder-banner" id="reminder-banner" role="status" aria-live="polite" hidden><span class="reminder-bell">◷</span><div id="reminder-message"></div><button id="enable-notifications" class="secondary-button" type="button">Enable browser alerts</button><button id="dismiss-reminders" class="icon-button" type="button" aria-label="Dismiss reminders">×</button></div>
+          <div class="history-list" id="history-list"></div>
+          <p class="history-note">History stays tied to this browser’s secure session cookie. Delete a task any time from its row. Browser alerts need your permission and Buddy open.</p>
+        </section>
+
+        <section class="how-section" id="how-it-works">
+          <div class="how-heading"><p class="section-kicker">A LITTLE AUTONOMY, WITH YOU IN CHARGE</p><h2>From “someday” to “done”.</h2></div>
+          <div class="how-grid">
+            <article class="how-card"><span class="how-number">01</span><div class="how-icon icon-goal">↗</div><h3>Give it a goal</h3><p>Describe the outcome in plain words. Buddy asks when a key detail is missing.</p></article>
+            <article class="how-card"><span class="how-number">02</span><div class="how-icon icon-plan">✳</div><h3>Review the plan</h3><p>Real AI makes ordered steps. Edit them, then approve before any tool runs.</p></article>
+            <article class="how-card"><span class="how-number">03</span><div class="how-icon icon-do">✓</div><h3>Run safe tools</h3><p>Read-only research, weather, checklists and drafts show their inputs and observations.</p></article>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer"><a class="brand footer-brand" href="/"><span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span><span class="brand-name">buddy<span>ai</span></span></a><span>Made for the next thing on your list.</span><span class="attribution">Weather: <a href="https://open-meteo.com/en/licence" target="_blank" rel="noreferrer">Open-Meteo · CC BY 4.0</a> · Search: <a href="https://www.wikipedia.org/" target="_blank" rel="noreferrer">Wikipedia · CC BY-SA</a></span><span class="footer-dot"><span class="status-dot"></span><span id="ai-provider-label">Server-side AI</span></span></footer>
+    </div>
+  </body>
+</html>
