@@ -1,16 +1,16 @@
 # Buddy AI — Voice-to-Website Task Agent
 
-Buddy turns a typed goal or browser speech transcript into an editable plan that waits for a person’s approval. For a website goal, it drafts copy, passes it through a typed dependency, and renders a sandboxed preview with downloadable HTML.
+Buddy turns spoken or typed goals into editable AI plans that wait for your approval. For website goals, it drafts the copy and builds a sandboxed preview with downloadable HTML; it does not publish the site.
 
 **Judge video (4:28, silent H.264):** [Watch/download the real local demo](outputs/buddy-ai-judge-demo.mp4) · [Spoken narration script](DEMO_SCRIPT.md).
 
 **Hackathon track:** Team 1 · Theme 1 — Autonomous Task Agents
 
-**Verified implementation commit:** `6e9bac50911d3604c302cd474580e171878c14ed` (dependency graph, typed contracts, revision-scoped execution, local website preview, press-to-dictate goal input, and request-scoped Vercel OIDC).
+**Tested implementation commit:** `cc7f974da30654829069d9c7e08501e081fc3846` (local tests pass; hosted planner status is described below).
 
-**Release state:** The local demo is ready, and the synthetic-only hosted sample is live at [buddy-ai-niat.vercel.app](https://buddy-ai-niat.vercel.app). The first live deployment check reported READY for source commit `fa4b89bc8ae970c0dc923a209467521d83bfad06`; production follows this feature branch through Git integration. Anonymous GETs returned 200 for `/` and `/api/health`; the health response reports AI/database configuration flags only. A user-reported hosted planning attempt returned the generic invalid-plan error; no successful hosted plan or task-history operation has been verified. The separate deployment-specific URL redirects under Standard Protection; use the public production alias above.
+**Release state:** The local demo is ready, and the synthetic-only hosted sample is live at [buddy-ai-niat.vercel.app](https://buddy-ai-niat.vercel.app). The latest production deployment is Ready. Anonymous GETs to `/` and `/api/health` returned 200; health reports configuration flags only. Two bounded synthetic planning checks returned 502: the first failed AI SDK prompt validation; after that fix, AI Gateway returned HTTP 403. No plan was created and hosted task-history writes remain unverified. Use local Ollama for free-form goals; the hosted adapter does not retry or switch providers.
 
-**Current judge path:** [Download/watch the 4:28 video](outputs/buddy-ai-judge-demo.mp4) and follow [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md). It combines a successful local Ollama bakery website run with a clearly labeled earlier local failure/replan recording. Both use typed synthetic goals. Microphone capture is unverified. The user-reported hosted planning error has not been independently reproduced, and successful hosted inference remains unverified.
+**Current judge path:** [Download/watch the 4:28 video](outputs/buddy-ai-judge-demo.mp4) and follow [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md). It combines a successful local Ollama bakery website run with a clearly labeled earlier local failure/replan recording. Both use typed synthetic goals. The app includes browser speech input, but this video uses typed input and microphone capture is unverified. The hosted planner currently receives HTTP 403 from AI Gateway, so successful hosted inference is not verified.
 
 **Previous video:** [`outputs/buddy-ai-demo.mp4`](outputs/buddy-ai-demo.mp4) is a verified 3:25 silent browser-page capture (205.07 seconds, H.264, 1440×800 at 15 fps). It shows real local Ollama planning, a typed checklist-to-draft binding, successful local tools, a deliberate calculator failure, the revision-2 fresh-approval gate, and SQLite history after reload. It predates browser voice input and website creation; it is evidence for the earlier task-agent flow only. It uses fictional data and loopback services; no public tool or hosted AI call completed. FFmpeg decoded the complete MP4 and start, middle, and end frames were inspected.
 
