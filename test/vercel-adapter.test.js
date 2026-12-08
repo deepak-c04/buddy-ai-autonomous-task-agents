@@ -144,6 +144,8 @@ test("Vercel AI uses native OIDC and is pinned to the NVIDIA free model/provider
   assert.equal("apiKey" in gatewayOptions, false, "the SDK must resolve request-scoped OIDC instead of treating it as an API key");
   assert.equal(gatewayOptions.fetch, fetchImpl);
   assert.equal(captured.model.modelId, VERCEL_AI_MODEL);
+  assert.equal(captured.instructions, "Return JSON.", "system instructions use AI SDK's instructions field");
+  assert.deepEqual(captured.messages, [{ role: "user", content: "Synthetic sample." }], "system messages are not placed in messages");
   assert.deepEqual(captured.providerOptions.gateway.only, ["nvidia"]);
   assert.equal(captured.maxOutputTokens, 1_100);
   assert.equal(captured.maxRetries, 0);
@@ -154,6 +156,7 @@ test("Vercel AI uses native OIDC and is pinned to the NVIDIA free model/provider
 
 test("Vercel AI requires OIDC and bounds prompt/output without a live call", async () => {
   let calls = 0;
+  const messages = (content) => [{ role: "system", content: "Return JSON." }, { role: "user", content }];
   assert.throws(() => createVercelAiBinding({ token: "" }), /Vercel OIDC is not available/);
   const binding = createVercelAiBinding({
     token: "test-token",
@@ -161,9 +164,9 @@ test("Vercel AI requires OIDC and bounds prompt/output without a live call", asy
     async generateTextImpl() { calls += 1; return { text: "x".repeat(MAX_HOSTED_OUTPUT_BYTES + 1) }; },
     fetchImpl: async () => { throw new Error("no live inference in tests"); },
   });
-  await assert.rejects(binding.run(VERCEL_AI_MODEL, { messages: [{ role: "user", content: "x".repeat(8_001) }] }), /prompt is too large/);
+  await assert.rejects(binding.run(VERCEL_AI_MODEL, { messages: messages("x".repeat(8_001)) }), /prompt is too large/);
   assert.equal(calls, 0);
-  await assert.rejects(binding.run(VERCEL_AI_MODEL, { messages: [{ role: "user", content: "synthetic" }] }), /response is too large/);
+  await assert.rejects(binding.run(VERCEL_AI_MODEL, { messages: messages("synthetic") }), /response is too large/);
   assert.equal(calls, 1);
 
   const rateLimited = createVercelAiBinding({
@@ -172,7 +175,7 @@ test("Vercel AI requires OIDC and bounds prompt/output without a live call", asy
     async generateTextImpl() { throw Object.assign(new Error("synthetic provider limit"), { statusCode: 429 }); },
     fetchImpl: async () => { throw new Error("no live inference in tests"); },
   });
-  await assert.rejects(rateLimited.run(VERCEL_AI_MODEL, { messages: [{ role: "user", content: "synthetic" }] }), (error) => {
+  await assert.rejects(rateLimited.run(VERCEL_AI_MODEL, { messages: messages("synthetic") }), (error) => {
     assert.equal(error.statusCode, 429);
     assert.equal(error.code, "BUDDY_HOSTED_MODEL_UNAVAILABLE");
     return true;

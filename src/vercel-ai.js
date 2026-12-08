@@ -28,6 +28,11 @@ export function createVercelAiBinding({ token, gatewayFactory = createGateway, g
       if (!Array.isArray(messages) || messages.some((message) => typeof message?.content !== "string")) {
         throw new Error("Hosted planner messages are invalid.");
       }
+      const systemMessages = messages.filter((message) => message.role === "system");
+      const conversationMessages = messages.filter((message) => message.role !== "system");
+      if (systemMessages.length !== 1 || conversationMessages.length === 0 || conversationMessages.some((message) => message.role !== "user")) {
+        throw new Error("Hosted planner messages must contain one system instruction and user input only.");
+      }
       const promptChars = messages.reduce((total, message) => total + message.content.length, 0);
       if (promptChars > MAX_HOSTED_PROMPT_CHARS) throw new Error("Hosted planner prompt is too large.");
 
@@ -35,7 +40,8 @@ export function createVercelAiBinding({ token, gatewayFactory = createGateway, g
       try {
         result = await generateTextImpl({
           model: gateway(VERCEL_AI_MODEL),
-          messages,
+          instructions: systemMessages[0].content,
+          messages: conversationMessages,
           temperature: Math.min(0.25, Math.max(0, Number(request.temperature) || 0)),
           maxOutputTokens: Math.min(1_100, Math.max(1, Number(request.max_tokens) || 1_100)),
           maxRetries: 0,
