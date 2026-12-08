@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createNeonD1Adapter, toPostgresQuery } from "../src/neon-d1.js";
-import { createVercelAiBinding, MAX_HOSTED_OUTPUT_BYTES, VERCEL_AI_MODEL } from "../src/vercel-ai.js";
+import { createVercelAiBinding, HostedModelUnavailableError, MAX_HOSTED_OUTPUT_BYTES, VERCEL_AI_MODEL } from "../src/vercel-ai.js";
 import { consumeHostedPlanBudget, HOSTED_PLAN_BUDGET_SCOPE, HOSTED_PLAN_LIMIT_PER_HOUR, HOSTED_PLAN_WINDOW_MS } from "../src/request-budget.js";
 import { createVercelRuntime, HOSTED_DEMO_GOAL, HOSTED_DEMO_NOTICE } from "../src/vercel-runtime.js";
 import { handleApiRequest } from "../src/index.js";
@@ -284,6 +284,40 @@ test("hosted model rate errors return 429 and do not invoke the Worker paid fall
   assert.equal(response.headers.get("retry-after"), "60");
   assert.match((await body(response)).error, /free hosted AI route is rate-limited/);
   assert.deepEqual(calls, [VERCEL_AI_MODEL]);
+});
+
+test("hosted planner failures log only bounded provider status labels, never messages or prompts", async (t) => {
+  const db = new LocalD1(":memory:");
+  t.after(() => db.close());
+  const cause = Object.assign(new Error("secret provider message must not be logged"), {
+    name: "GatewayAuthenticationError",
+    type: "authentication_error",
+    code: "GATEWAY_AUTH",
+    statusCode: 401,
+  });
+  const ai = { async run() { throw new HostedModelUnavailableError(undefined, cause); } };
+  const env = hostedEnv(db, ai, { BUDDY_PLAN_BUDGET: { async consume() { return { allowed: true }; } } });
+  const cookie = await createSession(env);
+  const warnings = [];
+  const originalWarn = console.warn;
+  console.warn = (value) => warnings.push(JSON.parse(value));
+  t.after(() => { console.warn = originalWarn; });
+
+  const response = await handleApiRequest(makeRequest("/api/plan", {
+    method: "POST", cookie, body: { goal: HOSTED_DEMO_GOAL },
+  }), env);
+  assert.equal(response.status, 502);
+  const failure = warnings.find((event) => event.event === "buddy_plan_failed");
+  assert.deepEqual(failure, {
+    event: "buddy_plan_failed",
+    provider: `Vercel AI Gateway · ${VERCEL_AI_MODEL}`,
+    errorName: "HostedModelUnavailableError",
+    statusCode: 401,
+    providerErrorName: "GatewayAuthenticationError",
+    providerErrorType: "authentication_error",
+    providerErrorCode: "GATEWAY_AUTH",
+  });
+  assert.doesNotMatch(JSON.stringify(warnings), /secret provider message|Hyderabad/);
 });
 
 test("local SQLite health and session need no OIDC, DATABASE_URL, or network access", async (t) => {

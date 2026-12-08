@@ -368,7 +368,19 @@ async function createPlan(request, env, fetchImpl) {
     if (env.BUDDY_HOSTED_DEMO_ONLY && status === 429) {
       return jsonResponse({ error: "The free hosted AI route is rate-limited. Try again later." }, 429, { "retry-after": "60" });
     }
-    console.warn(JSON.stringify({ event: "buddy_plan_failed", provider: env.BUDDY_LOCAL_AI_URL ? "ollama-local" : env.BUDDY_AI_PROVIDER || "workers-ai", errorName: error?.name || "Error" }));
+    const cause = error?.cause;
+    const safeLabel = (value) => typeof value === "string" && /^[A-Za-z0-9_.-]{1,80}$/.test(value) ? value : undefined;
+    const statusCode = Number(error?.statusCode || error?.status || cause?.statusCode || cause?.status);
+    const failure = {
+      event: "buddy_plan_failed",
+      provider: env.BUDDY_LOCAL_AI_URL ? "ollama-local" : env.BUDDY_AI_PROVIDER || "workers-ai",
+      errorName: error?.name || "Error",
+      ...(Number.isInteger(statusCode) && statusCode >= 100 && statusCode <= 599 ? { statusCode } : {}),
+      ...(safeLabel(cause?.name) ? { providerErrorName: safeLabel(cause.name) } : {}),
+      ...(safeLabel(cause?.type) ? { providerErrorType: safeLabel(cause.type) } : {}),
+      ...(safeLabel(cause?.code) ? { providerErrorCode: safeLabel(cause.code) } : {}),
+    };
+    console.warn(JSON.stringify(failure));
     return jsonResponse({ error: "The planner could not return a valid plan. Check its configuration, add detail, or try again later." }, 502);
   }
 
