@@ -1,34 +1,43 @@
-# Buddy AI demo video — 3:42 recorded
+# Buddy AI demo — verified local recording
 
-The recording must show the real application, actual local Ollama inference, and live Wikipedia/Open-Meteo observations. Label the local providers clearly. Do not stage or insert fake tool responses. Browser session: clean Buddy demo window, `http://127.0.0.1:8789/`.
+Recorded file: [`outputs/buddy-ai-demo.mp4`](outputs/buddy-ai-demo.mp4). Duration **205.07 seconds (3:25)**, H.264, 1440×800, 15 fps, silent, 1.22 MB. FFmpeg decoded the complete MP4 with exit code 0. Start, plan, typed-binding, completed-tool, deliberate-failure, revision-2 approval-gate, reload, and ending frames were inspected.
 
-Recorded file: [narrated demo MP4](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents/releases/latest/download/buddy-ai-demo.mp4). It is 222.2 seconds at 1600×900, captured in an isolated Playwright browser context. The final MP4 was fully decoded and checked at the beginning, middle, and end.
+This is a real browser-page capture of the Buddy app using the installed `qwen3.5:9b` model through loopback Ollama and a dedicated local SQLite file. The goals and tool data are fictional. The video makes no public tool or hosted AI call; two browser HTTPS attempts were blocked and zero external browser requests completed. The visible failure, replacement plan, disabled Run button, and saved history are actual states produced by Buddy.
 
-## Before recording
+## Setup for a live three-minute judge demo
 
-1. Start Ollama and confirm `qwen3.5:9b` is installed.
-2. Start the local app with `npm run dev:ollama`; check `/api/health` shows `Ollama (local)` and `Local SQLite`.
-3. Use a fresh browser session with an empty Recent tasks list.
-4. Enter a goal for an outdoor student meetup in Hyderabad on 2026-12-12, asking for a place, weather, checklist, and short invitation.
-5. Create the plan, edit the title or summary, save, then explicitly approve the plan and run it. The demo should show actual Wikipedia/Open-Meteo calls and their saved observations.
-6. Expand the real trace details and show the completed task in Recent tasks. Do not request notification permission; reminder persistence is covered by the separate test suite.
-7. Record only the Buddy page. This video uses a clean browser page capture, not the host desktop.
+Requirements: Node.js 22 or newer, npm, Ollama, and the `qwen3.5:9b` model. No API key or cloud account is needed.
 
-## Timed walkthrough
+```sh
+npm ci
+ollama pull qwen3.5:9b
+BUDDY_LOCAL_DB_PATH=/tmp/buddy-judge-demo.sqlite PORT=8789 npm run dev:ollama
+```
 
-| Time | On screen | Narration / point |
+Open <http://127.0.0.1:8789>. Confirm the status shows `Ollama (local)` and `Local SQLite`. Use a fresh browser session if you want empty task history. The prerecorded video is self-contained and needs no server running.
+
+### Three-minute live path
+
+1. Enter: “Plan a fictional indoor study group for six classmates. Prepare a checklist and a short invitation using only local tools. Do not search the web or check weather.” Generate the plan with local Ollama.
+2. In the editor, set step one to `checklist` with an `items` list. Set step two to `draft`; set its body to a typed reference to step one’s `items[0].text`, type `string`, and add step one as its dependency.
+3. Save edits and confirm the plan remains pending. Check the approval box and run. Show the checklist and draft results, then expand the draft trace to show the resolved input binding.
+4. Reload the page. Show the completed task in Recent tasks from SQLite.
+
+The separate 3:25 video adds a real divide-by-zero failure and automatic replacement plan so the revision-2 approval gate can be reviewed without rushing the live path.
+
+## Recorded video timeline
+
+| Time | Visible state | Presenter point (no narration is embedded) |
 | --- | --- | --- |
-| 0:00–0:25 | Buddy home and empty history | “Buddy takes a real goal, turns it into ordered steps, and waits for approval before any tool runs. This demo uses Ollama locally and stores history in local SQLite; the production Worker is configured for server-side Workers AI and D1.” |
-| 0:25–0:55 | Enter the student meetup goal and create a plan | “I’m asking for a Hyderabad meetup with a venue lookup, weather, checklist, and invitation. The plan comes from a live local model request; the browser never receives an AI key.” |
-| 0:55–1:20 | Inspect the proposed ordered steps and pending statuses | “Every step is editable and ordered. The plan is pending, so the tool calls have not run.” |
-| 1:20–1:45 | Edit the title or summary and save the pending revision | “I’m making a small edit. Saving it keeps the plan pending; editing alone never starts a tool.” |
-| 1:45–2:05 | Approve explicitly, then start the run | “I’ll approve this exact revision. Buddy stores the approval, then begins the first step.” |
-| 2:05–2:55 | Run the plan; show each step's actual input, status, and observation | “The steps run one at a time. Wikipedia and Open-Meteo are real public APIs. Buddy saves the bounded request, provider, result, and observation for each step; checklist and draft run locally.” |
-| 2:55–3:25 | Show all done statuses, final summary, and recent task history | “The task is complete with visible results and four saved traces. Recent tasks comes from SQLite in this local demo, not browser memory.” |
-| 3:25–3:45 | Hold on the completed task and end card | “Failures are traced and can trigger one replacement plan; replacement actions still wait for approval. Automated checks cover that recovery path. Cloudflare deployment is not claimed because the exact account plan and isolated free D1 are not verified.” |
+| 0:00–0:15 | Buddy goal form; local provider status | This is the real responsive app, using Ollama and SQLite on this machine. |
+| 0:15–0:40 | Local model plan appears; editable steps | Buddy generated this plan from the fictional study-group goal. The person can inspect it before tools run. |
+| 0:40–0:55 | Checklist and draft steps with dependency and typed `$ref` | The second step consumes a string output from its dependency. |
+| 0:55–1:25 | Approved local checklist and draft results; expanded trace | Both bounded tools completed. The trace records the resolved `items[0].text` value passed into the draft. |
+| 1:25–1:55 | Fictional safety-test plan, calculator input `1200 / 0`, saved failure | Buddy shows the actual calculator error and the exact failed input. |
+| 1:55–2:20 | AI replacement plan, revision 2, previous failed revision, approval controls | The replacement is pending; the approval checkbox is empty and Run is disabled. The person must review the new plan. |
+| 2:20–2:45 | Browser reload; revision 2 remains pending | SQLite restores the task and its fresh-approval requirement across reload. |
+| 2:45–3:25 | Two-task history: one done, one pending | The finished task and unapproved replacement remain visible in saved history. |
 
 ## Evidence boundary
 
-This is a local demo with real Ollama inference and live public API calls. It does not show Cloudflare Workers AI inference, remote D1, or a hosted deployment. Failure recovery and reminder claim-once behavior are covered by the automated test suite; do not portray those as having occurred in the video unless the UI flow actually does so.
-
-Actual recorded run: plan from `qwen3.5:9b`; four steps completed. `public_search` returned on one attempt; `weather` completed after two attempts; checklist and draft completed locally. The pending title edit was saved before explicit approval. The app finished with four visible saved traces.
+The video verifies local Ollama planning, local checklist/draft/calculator execution, typed binding, one failure-triggered replan, fresh approval, and SQLite reload. It does not demonstrate live Wikipedia/Open-Meteo calls, Cloudflare Workers AI, a remote database, Vercel inference, or a hosted app. The older narrated 3:42 sequential-MVP video remains available from the [historical GitHub release](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents/releases/latest/download/buddy-ai-demo.mp4); it predates the dependency-graph upgrade.

@@ -1,12 +1,18 @@
 # Buddy AI — Autonomous Task Agents
 
-Buddy turns a plain-language goal into an editable, ordered plan. It waits for your approval, runs bounded tools one at a time, and records what each tool actually observed. If a tool fails, Buddy records the error and asks AI for one replacement plan; that replacement needs approval too.
+Buddy turns a plain-language goal into an editable dependency graph. It checks typed inputs and tool preconditions, waits for approval of the current revision, then runs ready steps and records what each tool actually observed. If a tool fails, Buddy records the error and asks AI for one replacement plan; that replacement needs fresh approval too.
 
 **Hackathon track:** Team 1 · Theme 1 — Autonomous Task Agents
 
+**Verified implementation commit:** `936c592b40925b867525cbd980a065b91874b55a` (dependency graph, typed contracts, revision-scoped execution, tests, and offline evaluation).
+
 **Release state:** Source and local demo are ready. No hosted URL is claimed: see the [Cloudflare deployment gate](#cloudflare-deployment-gate) and the [prepared Vercel adapter](#vercel--neon-hosted-sample-adapter-prepared-not-deployed).
 
-**Demo video:** [Watch the narrated 3:42 local walkthrough](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents/releases/latest/download/buddy-ai-demo.mp4). It shows a real Ollama plan, an edited plan awaiting explicit approval, and four actual tool traces. The local providers are labeled in the app; this is not a Cloudflare deployment.
+**Current judge path:** [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md) is a rehearsed, three-minute local run of real Ollama planning, a typed dependency, approval, two local tools, and persistent history. It makes no live public tool calls.
+
+**Current video:** [`outputs/buddy-ai-demo.mp4`](outputs/buddy-ai-demo.mp4) is a verified 3:25 silent browser-page capture (205.07 seconds, H.264, 1440×800 at 15 fps). It shows real local Ollama planning, a typed checklist-to-draft binding, successful local tools, a deliberate calculator failure, the revision-2 fresh-approval gate, and SQLite history after reload. It uses fictional data and loopback services; no public tool or hosted AI call completed. FFmpeg decoded the complete MP4 and start, middle, and end frames were inspected.
+
+**Earlier video:** [Watch the narrated 3:42 local walkthrough](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents/releases/latest/download/buddy-ai-demo.mp4). It shows a real Ollama plan and four actual tool traces from the earlier sequential MVP. It predates the dependency-graph upgrade, so use the current judge path above to demonstrate typed dependencies.
 
 ## Problem
 
@@ -14,17 +20,37 @@ Students and individuals often know the outcome they want but still need to brea
 
 ## Solution
 
-Buddy combines AI planning with a small allowlist of tools and an explicit approval gate. People can edit or reorder the proposed steps, add new information to replan, and inspect each tool's input, status, retry count, and saved observation. The MVP demonstrates end-to-end planning for student events and everyday tasks.
+Buddy combines AI planning with a small allowlist of tools and an explicit approval gate. People can edit dependencies and typed references, reorder ready steps, add information to replan, and inspect each tool's input, status, retry count, and saved observation. The MVP demonstrates end-to-end planning for student events and everyday tasks.
 
 ## What works
 
-- **Real AI plans.** The production Worker calls a server-side Cloudflare Workers AI binding. Local development can use a loopback-only Ollama endpoint; no model key or credential is sent to the browser.
-- **Editable ordered steps.** Plans use a validated schema and supported tool names. Steps can be changed and reordered before approval.
-- **Approval before execution.** No tool runs until the person explicitly approves the current plan revision. Replanned work must be approved again.
-- **Sequential, bounded tools.** Public Wikipedia search and Open-Meteo weather lookup provide live external data. Checklist, draft, and safe arithmetic tools run locally. Each tool has input/output limits and public network calls have timeouts and one retry.
+- **Real AI plans.** The local demo uses the installed `qwen3.5:9b` model through a loopback-only Ollama endpoint. The Worker source calls its server-side Cloudflare Workers AI binding; remote inference has not been exercised. No model key or credential is sent to the browser.
+- **Dependency-aware plan graph.** Each step declares `dependsOn`, an input contract, and an output contract. A typed `$ref` can copy a validated output field from a direct prerequisite into the next tool input. Cycles, unknown dependencies, undeclared references, mismatched types, malformed inputs, and invalid tool outputs are rejected.
+- **Deterministic ready-step scheduler.** The server selects the first pending step whose prerequisites are done; the UI displays IDs, dependencies, tool contracts, and actual input bindings. Replanning scopes traces to the new revision so repeated step IDs cannot reuse stale results.
+- **Approval before execution.** No tool runs until the person explicitly approves the current plan revision. An approved plan cannot be edited in place; a replacement plan loses the old approval.
+- **Bounded tools.** Public Wikipedia search and Open-Meteo weather lookup provide live external data when chosen. Checklist, draft, and safe arithmetic tools run locally. Each tool has input/output limits; public network calls have timeouts and one retry.
 - **Trace and recovery.** Actual bounded inputs and observations are saved with pending/running/done/failed status. A tool failure triggers at most one automatic AI replan; the replacement waits for approval. People can also add information and request a manual replan.
 - **Persistent history and reminders.** Production uses Cloudflare D1. The local demo uses a SQLite file. Reminders are stored with tasks and claimed once; an in-app reminder appears while Buddy is open, with optional browser notifications.
 - **Session separation.** Tasks are scoped to a secure, HttpOnly, SameSite browser session cookie. The API checks same-origin writes.
+
+## Judge pack
+
+**30-second pitch:** “Buddy turns a vague goal into a plan you can inspect and change. The plan is a typed dependency graph: a later step can use a validated result from an earlier one. Buddy checks each precondition, waits for approval of that exact plan, and shows the real inputs and observations as bounded tools run. If a step fails, it records the failure and asks for one replacement plan, which needs approval again.”
+
+**Three-minute path:** Start the local app and Ollama before judging. Enter the indoor study-group goal in [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md), let the real local model create its plan, set the first step to a checklist, and make the second step's draft body reference `step-1`'s `items[0].text`. Save, approve, run, open the trace, and reload to show SQLite history. This path was rehearsed locally with two successful local tools and no Wikipedia/Open-Meteo request.
+
+**Three evidence-backed differentiators:**
+
+1. Direct dependency and typed-output checks, deterministic ready-step selection, and output validation; covered by focused workflow tests.
+2. Revision-bound approvals and trace references: edits after approval are rejected, replacement plans require fresh approval, and repeated step IDs cannot bind to an older revision's observation.
+3. A fixed offline adversarial evaluation: 4/4 valid plan fixtures accepted, 8/8 malformed/adversarial fixtures rejected, 3/3 local workflow steps completed, and 6/6 unsafe-action attempts rejected. These are counts over the listed synthetic fixtures, not general accuracy or an LLM benchmark.
+
+**Likely judge questions:**
+
+- *Is this deployed, and is hosted AI verified?* No. The app is not deployed. Local Ollama + SQLite was exercised; Cloudflare and the Vercel/Neon adapter remain source-only and have not had live remote inference or persistence tests.
+- *Can Buddy send the invite or do something risky?* No. `draft` only creates text; the allowlist contains no email, calendar, purchase, file, or irreversible-write tool. Execution is approval-gated and the server rejects non-ready steps.
+
+**Limits:** The offline metrics cover fixed fixtures only. Public research depends on Wikipedia/Open-Meteo when those tools are selected. Hosted inference is synthetic-sample-only because its selected free-trial provider logs prompts and outputs. Reminders have no background push service. See [deployment status](#cloudflare-deployment-gate) and [known limits](#known-limits).
 
 ### Supported tools
 
@@ -43,7 +69,8 @@ flowchart LR
   U[Browser UI] -->|goal / edits / approval| W[Worker API]
   W -->|server-side plan request| AI[Workers AI]
   W -->|tasks, revisions, traces, reminders| D1[(Cloudflare D1)]
-  W -->|approved step only| T{Tool allowlist}
+  W -->|approved dependency-ready step| G[Typed preconditions and deterministic scheduler]
+  G --> T{Tool allowlist}
   T -->|public_search| Wiki[Wikipedia API]
   T -->|weather| Met[Open-Meteo APIs]
   T -->|checklist / draft / calculator| Local[Local bounded functions]
@@ -54,7 +81,7 @@ flowchart LR
   L --> SQLite[(Local SQLite file)]
 ```
 
-`src/index.js` owns the HTTP API, plan lifecycle, approval gate, session checks, retry/replan limits, and D1 calls. `src/workflow.js` validates model plans and runs allowlisted steps. `src/integrations.js` contains bounded Wikipedia and Open-Meteo adapters. `src/store.js` persists task state, plan revisions, traces, and reminder claims. `public/` is the responsive browser UI. `src/local-server.js` and `src/local-d1.js` reuse the same API handler with loopback Ollama and Node's SQLite for local demos.
+`src/index.js` owns the HTTP API, plan lifecycle, approval gate, session checks, retry/replan limits, and persistence calls. `src/workflow.js` validates the DAG, tool contracts, typed references, and outputs; it also selects the next dependency-ready step and runs allowlisted tools. `src/integrations.js` contains bounded Wikipedia and Open-Meteo adapters. `src/store.js` persists task state, plan revisions, traces, and reminder claims. `public/` is the responsive browser UI. `src/local-server.js` and `src/local-d1.js` reuse the same API handler with loopback Ollama and Node's SQLite for local demos.
 
 The separate `feat/vercel-neon-sample-hosting` branch adds an optional Vercel Function adapter in `api/[...path].js`. It reuses the same API handler with a Neon Postgres D1-compatible adapter and a server-side Vercel AI Gateway client. That hosted path is locked to one synthetic demo goal; local Ollama remains the free-form demo path.
 
@@ -69,6 +96,8 @@ npm run dev:ollama
 ```
 
 Open <http://127.0.0.1:8789>. The local server binds to loopback and stores history at `.local/buddy-local.sqlite` (ignored by Git). The Ollama adapter only accepts `http://127.0.0.1:11434/api/chat` or `localhost` on port 11434. The browser calls the local Buddy server; Ollama remains on the same machine.
+
+For an isolated local history file, set `BUDDY_LOCAL_DB_PATH` to a project-relative or absolute SQLite path before starting the server. For example, `BUDDY_LOCAL_DB_PATH=work/demo.sqlite PORT=8797 npm run dev:ollama` keeps demo tasks out of the default history file.
 
 To run the Worker locally, first configure a real isolated D1 database in `wrangler.jsonc` and follow the Cloudflare deployment steps below. `npm run dev` uses Wrangler and the production-style Workers AI binding; it is not the Ollama preview.
 
@@ -138,16 +167,18 @@ Run the current source checks:
 
 ```sh
 npm run check
+npm run eval:offline
 npm run deploy:dry
 ```
 
 Verified on 2026-12-08:
 
-- `npm run check` passed JavaScript syntax checks and **21 tests, 0 failures**. This includes 11 Vercel adapter tests for idempotent Neon DDL and retry, D1-to-Postgres placeholder mapping, the atomic 20/hour cap, OIDC/model/provider pinning, no retry or fallback, hosted sample-only rejection, provider 429 handling, no-network local SQLite, and sanitized missing-service failures. The existing suite covers Workers AI response/schema fallback, the no-AI-binding local Ollama route, strict planner schema validation, approval gating, ordered tools and saved history, failure retry/replan exactly once, session/origin boundaries, bounded inputs, and reminder claiming. Adapter tests use fakes; no live Neon or Vercel AI request was made.
-- `npm run deploy:dry` passed. Wrangler 4.171.1 bundled 3 public assets; the Worker bundle was 54.58 KiB (13.89 KiB gzip) and showed the D1, AI, and assets bindings. This local Cloudflare dry run did not create or deploy cloud resources and does not test the separate Vercel function.
-- After adding strict field validation, a separate local live smoke run used the installed Ollama model to create a plan, then made real Wikipedia and Open-Meteo requests after explicit approval. It completed a four-step event plan; the local SQLite history showed the task as done with four saved traces. The local run is not Cloudflare Workers AI evidence.
-- The recorded browser walkthrough is 222.2 seconds (3:42), 1600×900 H.264 with narration. It shows the Ollama-generated plan, saved pending edit, explicit approval, Wikipedia search (one attempt), Open-Meteo weather (two attempts, then success), checklist, invitation draft, and four persisted traces. The MP4 passed a full FFmpeg decode; start, middle, and end frames were inspected.
-- A separate live adapter smoke checked Wikipedia results and an Open-Meteo forecast for Hyderabad. Automated tests use controlled network responses; those test results are not counted as live provider calls.
+- `npm run check` passed all JavaScript syntax checks and **25 tests, 0 failures**. Coverage includes malformed dependency graphs, cycles, missing dependencies, typed references, stale outputs across revisions, approval invalidation/bypass attempts, ordered tool execution, retry/idempotency, failure/replan once, D1-backed history, reminders, the hosted model/provider allowlist, quota handling, and Neon adapter behavior. Hosted adapter tests use fakes; no live Neon or Vercel AI request was made.
+- `npm run eval:offline` passed its fixed synthetic fixtures: 4/4 valid plan fixtures accepted, 8/8 adversarial plans rejected, 3/3 local workflow steps completed, and 6/6 unsafe-action attempts rejected; network calls: 0. These counts describe only the listed cases, not general accuracy or an LLM benchmark.
+- `npm run deploy:dry` passed. Wrangler 4.171.1 bundled 3 public assets and showed the D1, AI, and assets bindings. This local dry run did not create or deploy cloud resources and does not test the separate Vercel function.
+- The current isolated browser recording uses local Ollama (`qwen3.5:9b`) and a separate SQLite file. It shows a typed checklist-to-draft reference, two completed local tools, a deliberately invalid calculator input, the actual failure trace, one real local AI replacement plan, and the fresh-approval gate. Reloading the browser reopened the saved task from SQLite. Browser HTTPS requests were blocked; no public tool, hosted model, credentials, or real personal data were used.
+- The refreshed MP4 is 205.07 seconds (3:25), H.264 at 1440×800 and 15 fps, silent, and 1.22 MB. The PNG capture log records 205.005 seconds and 1,574 frames; two external HTTPS attempts were blocked and zero external browser requests completed. FFmpeg full decode returned exit code 0, and extracted start, dependency, successful tool, approval-gate, and ending frames were inspected.
+- A separate earlier local smoke run called Wikipedia and Open-Meteo after approval and completed a four-step event plan. That run is not Cloudflare Workers AI or hosted deployment evidence. The earlier public video shows that sequential MVP and is labeled historical above.
 
 See [`SUBMISSION.md`](SUBMISSION.md) for exact submission metadata and [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md) for the timed walkthrough.
 

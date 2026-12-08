@@ -2,144 +2,138 @@
 
 ## Submission metadata
 
-| Field | Value |
+| Item | Details |
 | --- | --- |
-| Project | Buddy AI — Autonomous Task Agents |
 | Track | Team 1 · Theme 1 — Autonomous Task Agents |
-| Problem statement | Turning a plain-language personal or student-event goal into an actionable sequence requires planning, research, and follow-through. Agents must also show their work and wait for approval before taking action. |
-| Solution | Buddy generates an editable ordered plan with real server-side AI, waits for explicit approval, executes bounded tools sequentially, records actual observations, and replans once after a failure or when the user provides new information. |
-| Public source repository | https://github.com/deepak-c04/buddy-ai-autonomous-task-agents |
-| Public deployed app | **Not deployed.** The connected Cloudflare account's `default_usage_model` is `standard`; available account evidence did not prove the account is Workers Free. No new isolated D1 was created, and the existing database belongs to a different project. The Vercel/Neon adapter is source-only on `feat/vercel-neon-sample-hosting`; no Vercel project, Neon database, deployment, or hosted inference was created. See [deployment gate](#deployment-gate) and [Vercel adapter status](#vercel--neon-adapter-status). |
-| Demo video | [Download the narrated 3:42 genuine local application walkthrough](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents/releases/latest/download/buddy-ai-demo.mp4). It shows real Ollama inference, explicit approval, and successful Wikipedia/Open-Meteo tool traces. |
-| Demo walkthrough | [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md) |
-| Source license | None assigned. The repository has no `LICENSE` file. |
+| Problem | People know the outcome they want but need help planning, carrying out safe steps, and tracking what actually happened. |
+| Solution | Buddy creates an editable dependency-aware plan, checks tool inputs and preconditions, waits for approval, executes bounded steps in order, and records traces. One tool failure can trigger one replacement plan, which requires fresh approval. |
+| Public source repository | [github.com/deepak-c04/buddy-ai-autonomous-task-agents](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents) |
+| Implementation branch | [feat/vercel-neon-sample-hosting](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents/tree/feat/vercel-neon-sample-hosting) |
+| Tested implementation commit | `936c592b40925b867525cbd980a065b91874b55a` |
+| Public deployed app | **Not deployed.** No deploy URL is available. Cloudflare account evidence did not verify a Workers Free plan and the configured D1 ID remains a placeholder. Vercel/Neon is source-prepared only; no project, database, hosted inference, or deployment was created. |
+| Current demo video | [outputs/buddy-ai-demo.mp4](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents/blob/feat/vercel-neon-sample-hosting/outputs/buddy-ai-demo.mp4) — 205.07 seconds (3:25), H.264, 1440×800, 15 fps, silent, 1.22 MB. Full FFmpeg decode passed (exit 0); start, middle, end, typed binding, failure, and approval-gate frames were inspected. |
+| Demo guide | [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md) |
+| Source license | None assigned; the repository has no `LICENSE` file. |
+
+## 30-second pitch
+
+Buddy turns a vague goal into an editable plan you can inspect before anything runs. Its steps form a typed dependency graph: later tools can consume validated results from earlier ones. Buddy checks the plan, waits for approval of the current revision, and records actual tool inputs and observations. If a step fails, Buddy asks AI for one replacement plan and requires fresh approval again.
 
 ## Problem and solution
 
-People can state the outcome they want but still need to decide the next steps, research practical facts, and know what has actually been completed. Unreviewed automation can turn a planning mistake into an action. Buddy keeps a person in the loop: AI proposes an editable plan, the person approves a revision, and each allowed tool runs in order with visible status and a saved trace.
-
-## Agents, tools, and AI behavior
-
-The server-side planner turns a goal and optional context into a schema-validated plan. The plan can use only `public_search`, `weather`, `checklist`, `draft`, or `calculator`. The server validates tool inputs before execution. The UI records pending, running, done, and failed states, plus bounded tool inputs, outputs, observations, provider, and retry counts.
-
-Wikipedia search and Open-Meteo geocoding/forecast are real external tools. Checklist, draft, and arithmetic helpers are local tools. Public requests are bounded and timed, with one retry. A failed approved step is saved; AI is asked for one replacement plan. The replacement is pending and cannot run without fresh approval. A person can also add information and request a manual replan.
-
-The Cloudflare Worker path is designed to call Cloudflare Workers AI via its server-side binding. The local demonstration uses Ollama (`qwen3.5:9b`) through a loopback-only adapter and local SQLite. The video identifies this provider clearly. An additional Vercel adapter is prepared on `feat/vercel-neon-sample-hosting`: it pins the hosted model to NVIDIA's free-trial model and restricts inference to one built-in fictional sample. No AI key or OIDC token is present in the browser or repository.
+Students and individuals often need help turning a desired outcome into practical steps, but ordinary planners do not execute tools and fully autonomous agents can act on an unreviewed plan. Buddy combines server-side AI planning, deterministic checks, a human approval gate, bounded tools, visible execution traces, persistent task history, and one bounded recovery attempt. It is demonstrated with fictional student-event and arithmetic tasks.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  Browser[Responsive UI] -->|goal, edits, approval| API[Worker API]
-  API -->|structured plan request| WorkersAI[Cloudflare Workers AI]
-  API --> D1[(Cloudflare D1 task history)]
-  API --> Gate{Explicit approval}
-  Gate -->|approved step in order| Tools{Allowlisted tools}
-  Tools --> Wikipedia[Wikipedia API]
-  Tools --> OpenMeteo[Open-Meteo API]
-  Tools --> LocalTools[Checklist / draft / calculator]
-  Tools -->|trace and observation| API
-  API --> Browser
-  LocalDemo[Local demo server] -. same request handler .-> API
-  LocalDemo --> Ollama[Ollama loopback]
-  LocalDemo --> SQLite[(Local SQLite)]
-  Browser -->|fixed synthetic sample only| Vercel[Optional Vercel Function adapter]
-  Vercel -->|same API and approval gate| API
-  Vercel --> NeonAdapter[Neon D1-compatible adapter]
-  NeonAdapter --> Neon[(Neon Postgres)]
-  Vercel -->|OIDC, NVIDIA only| Gateway[Vercel AI Gateway]
-  Gateway --> NVIDIA[Nemotron free trial route]
+  Browser[Responsive browser UI] --> API[Buddy HTTP API]
+  API --> Planner[Server-side planner]
+  Planner -->|Local demo| Ollama[Ollama loopback]
+  Planner -. configured, not live-verified .-> WorkersAI[Cloudflare Workers AI]
+  API --> Validator[Plan schema, DAG, typed inputs, preconditions]
+  Validator --> Approval[Current-revision approval gate]
+  Approval --> Scheduler[Deterministic ready-step scheduler]
+  Scheduler --> Tools[Bounded tool allowlist]
+  Tools --> Public[Wikipedia / Open-Meteo]
+  Tools --> Local[Checklist / draft / calculator]
+  API -->|local demo| SQLite[(Local SQLite)]
+  API -. configured .-> D1[(Cloudflare D1)]
+  API --> Trace[Statuses, inputs, outputs, observations]
+  Trace --> Browser
+  Vercel[Prepared Vercel function] -. sample-only, not deployed .-> API
+  Vercel --> Neon[(Prepared Neon adapter)]
 ```
 
-The Vercel path is prepared but not deployed or live-tested. It keeps planner calls server-side and uses Vercel OIDC. The hosted request is locked to the constant in `src/vercel-runtime.js`; custom goals, added context, reminders, plan edits, and manual replans are rejected in hosted mode.
+`src/index.js` manages the API, session checks, approval lifecycle, persistence, retry limits, and replan flow. `src/workflow.js` validates the dependency graph and tool contracts, resolves revision-scoped typed references, selects the next ready step, and runs the allowlisted tool. `src/integrations.js` contains bounded Wikipedia and Open-Meteo adapters. `src/store.js` persists tasks, revisions, traces, and reminder claims. `public/` is the responsive UI. `src/local-server.js` and `src/local-d1.js` run the same handler with loopback Ollama and Node SQLite.
 
-## Safety, privacy, and bounded execution
+## Agents, tools, and AI behavior
 
-- The model is called on the server. Production does not accept a browser-supplied model endpoint.
-- Local Ollama is restricted to `localhost` / `127.0.0.1`, port `11434`, and `/api/chat`.
-- Goal, context, model response, API payloads, and external response bodies have explicit size limits.
-- Planner output is parsed and validated against known tools and per-tool input schemas.
-- Same-origin writes and a secure, HttpOnly, SameSite session cookie scope browser history.
-- Only approved steps execute. Each plan runs sequentially; each step must match the expected next index and revision.
-- Public data requests have timeouts, bounded result counts, and a single retry. Automatic AI recovery is limited to one replan per task.
-- No email, calendar, file, purchase, or irreversible write tool is exposed.
-- Hosted Vercel mode shows a pre-input warning and accepts only the built-in fictional meetup goal. The selected NVIDIA model page says the provider logs prompts and outputs for improvement, is trial-only, and should not be used for production or business-critical systems. Never use it with personal, confidential, or sensitive input; use local Ollama for free-form tasks.
+The planner receives the goal and optional context on the server and returns a bounded, schema-validated plan. The person can edit steps, dependencies, tool inputs, and order before approving that exact revision. A deterministic scheduler runs only a pending step whose dependencies are done. `$ref` inputs name a direct dependency, output path, and type; the server checks types and output schemas before binding. References are scoped to the current revision, so a replan cannot reuse old results even when step IDs repeat.
 
-## Tests and actual test evidence
+The current video uses real local inference from the installed `qwen3.5:9b` model via loopback Ollama. It shows the model-created study plan and a model-created replacement plan after a failed calculator step. The local route requires no API key and is not sent to the browser. Cloudflare Workers AI is configured in source but has not been live-tested. The Vercel/Neon adapter is prepared on the implementation branch and also has no live inference or database evidence.
 
-The current command is:
+| Tool | Behavior | Network |
+| --- | --- | --- |
+| `public_search` | Bounded Wikipedia search with source links | Wikipedia API |
+| `weather` | Geocodes a place and reads a short forecast | Open-Meteo APIs |
+| `checklist` | Returns a preparation checklist | None |
+| `draft` | Creates a short text draft from approved inputs | None |
+| `calculator` | Performs bounded arithmetic without `eval` | None |
 
-```text
+Public API calls have timeouts, bounded response sizes, and a single retry. The video deliberately uses local-only tools and blocks outbound browser requests. After the deliberate division-by-zero failure, the local model proposes a replacement; revision 2 remains pending, its approval checkbox is empty, and Run is disabled until approval.
+
+## Safety, privacy, and limitations
+
+- All model calls are server-side. Local Ollama accepts only the loopback endpoint on port 11434.
+- The current recording uses synthetic goal content, a separate SQLite file, and no real personal data. It made zero completed external browser requests.
+- Plan inputs, outputs, model responses, and API bodies have size limits. Unknown tools, invalid dependencies, wrong reference types, malformed outputs, and non-ready steps are rejected.
+- Each task uses a secure, HttpOnly, SameSite session cookie. Writes require same-origin requests.
+- Edits invalidate prior approval. A replan requires approval of its new revision. Automatic recovery is limited to one attempt per task.
+- The tool list has no email, calendar, file, purchase, booking, or other irreversible-write action.
+- The Vercel sample adapter accepts only one built-in fictional goal because the selected NVIDIA free-trial route logs prompts and outputs, and is labeled trial-only. Never send real, private, confidential, or sensitive data to that route. Hosted AI was not called.
+- Reminders persist with tasks and can appear while Buddy is open; there is no background push service.
+- No hosted app is deployed. The Vercel and Cloudflare deployment paths remain unverified; see [deployment status](#deployment-status).
+
+## Local setup and judge path
+
+Requirements: Node.js 22 or newer, npm, Ollama, and the `qwen3.5:9b` model. No paid API or cloud credentials are required for the local demo.
+
+```sh
+npm ci
+ollama pull qwen3.5:9b
+BUDDY_LOCAL_DB_PATH=/tmp/buddy-judge-demo.sqlite PORT=8789 npm run dev:ollama
+```
+
+Open <http://127.0.0.1:8789> and verify `/api/health` reports `Ollama (local)` and `Local SQLite`. [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md) includes a reliable three-minute path: generate the fictional study-group plan, edit a checklist-to-draft typed dependency, save and approve, run both local tools, inspect the resolved binding, reload, and show the task in SQLite history. The verified video adds a failure/replan demonstration and is 3:25.
+
+## Verification evidence
+
+Run:
+
+```sh
 npm run check
-```
-
-Result on 2026-12-08: exit code `0`; JavaScript syntax checks passed; Node test runner reported `tests 21`, `pass 21`, `fail 0`. This includes the original application tests plus 11 Vercel adapter tests covering idempotent Neon DDL and initialization retry, parameterized Postgres query conversion, missing database configuration, exact model and NVIDIA-only routing with OIDC, prompt/output bounds, a global atomic 20-per-hour plan cap, hosted synthetic-only input, provider 429 with no fallback, local SQLite with no secret/network dependency, and sanitized database/configuration errors. The adapter tests use controlled fake providers and an in-memory SQLite database; they do not make a live Neon, Vercel, or AI request.
-
-Deployment bundle check:
-
-```text
+npm run eval:offline
 npm run deploy:dry
 ```
 
-Result on 2026-12-08 after the Vercel adapter changes: exit code `0`; Wrangler `4.171.1` read three public assets and produced a 54.58 KiB Worker bundle (13.89 KiB gzip), with the existing D1, AI, and assets bindings. This confirms the Cloudflare bundle still parses; it is a local dry run only and does not build or verify the separate Vercel Function.
+Verified locally on 2026-12-08:
 
-After adding strict planner-field validation, the installed Ollama model generated a four-step event plan through Buddy's local API. After approval, the app called Wikipedia and Open-Meteo and completed a local checklist and invitation draft; SQLite history retained the completed task and four traces. Wikipedia returned three results on one attempt; weather completed one forecast day after two attempts. A separate adapter run returned Wikipedia results and a Hyderabad weather forecast. These live local/public API calls do not verify a Cloudflare deployment or Cloudflare Workers AI inference.
+- `npm run check`: **25 tests passed, 0 failed**; syntax checks passed. Coverage includes invalid schemas, cycles, missing dependencies, wrong output types, stale references after replan, approval bypass/invalidation, ordered tools, retry/idempotency, failure recovery bounded to one replan, local and D1-style persistence, reminders, hosted model allowlisting, rate limiting, and Neon adapter errors. Hosted adapter tests use fakes; no live Vercel AI or Neon request was made.
+- `npm run eval:offline`: **4/4** valid-plan fixtures accepted, **8/8** adversarial fixtures rejected, **3/3** local workflow steps completed, **6/6** unsafe-action attempts rejected, and **0** network calls. These counts apply only to the fixed synthetic fixtures; they are not general accuracy or an LLM benchmark.
+- `npm run deploy:dry`: passed with Wrangler 4.171.1; it bundled three public assets and displayed the D1, AI, and asset bindings. It creates no cloud resources and is not deployment evidence.
+- Video source capture: 205.005 seconds and 1,574 PNG frames. Two outbound HTTPS attempts were blocked; zero completed. The encoded MP4 duration is 205.066667 seconds; `ffmpeg -v error -i outputs/buddy-ai-demo.mp4 -f null -` returned exit code 0. H.264, 1440×800, 15 fps; no audio stream. Extracted frames confirm the Buddy UI at the beginning, middle, end, and key workflow states.
+- The app was rehearsed with real local Ollama inference and a dedicated SQLite database. No hosted model, public search/weather request, account resource, or deployment was used during the recording.
 
-The recorded walkthrough is 222.2 seconds (3:42) at 1600×900 with locally synthesized narration. The capture uses an isolated Playwright browser context and a fresh Buddy session. Start, middle, and end frames show the Buddy application; FFmpeg decoded the complete final MP4 successfully. The recording shows four actual traces: Wikipedia search succeeded on its first attempt, weather succeeded after one retry, and the local checklist and draft completed in order. It does not stage recovery or reminder behavior.
+## Attribution and reuse
 
-## Deployment gate
+This application is original project code; no third-party implementation source was copied. The user-owned Buddy AI project at `/Users/laxmideepakc/Documents/ChatGPT/buddy ai` was inspected read-only. Its Task Planner rejects unexpected schema fields; this repository independently applies the same fail-closed principle in `src/workflow.js`. No source code, local data, or secrets were copied, and the original working tree was left untouched.
 
-No public app URL is supplied because no deployment was made. The connected Cloudflare API returned `default_usage_model: standard`; Cloudflare's documentation describes the Standard usage model as Workers Paid. The account evidence available to this project did not establish the exact plan as Workers Free. A D1 database already existed for a different project and was left unchanged. Buddy's configured D1 ID remains an all-zero placeholder; no Buddy D1 was created, no remote migration was applied, and no Worker was deployed. This avoids using a potentially billable plan or another project's database.
+The requested foundation repositories were reviewed before implementation. `langchain-ai/langgraphjs` and `assistant-ui/assistant-ui` expose MIT licenses; GitHub reported `NOASSERTION` for `mastra-ai/mastra`. No code was reused from any of them. Wikipedia result links preserve attribution; Wikipedia content is CC BY-SA. Open-Meteo attribution and CC BY 4.0 appear in the app. The repository has no project license assigned. The local model weights are not included; `qwen3.5:9b` is accessed through the installed Ollama runtime.
 
-Cloudflare's current plan terms are documented at [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/), and [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/). The account-specific free-plan requirement remains unverified.
+The optional Vercel source adapter uses `ai@7.1.1` (Apache-2.0) and `@neondatabase/serverless@1.2.2` (MIT), installed through the lockfile. No dependency source was copied.
 
-## Vercel + Neon adapter status
+## Deployment status
 
-This branch prepares a source-only hosted adapter; it makes no claim that the application is deployed or that hosted AI inference works in the connected account. The public Vercel catalog currently lists `nvidia/nemotron-3.5-lightning-free` as Free, but the NVIDIA route is explicitly trial-only and logs prompts and outputs. The read-only account check showed no AI Gateway team spend budget or usage, and free credit was not activated. We did not accept provider terms, activate credits, create an AI key, or send a request. The adapter disables retries and provider/model fallback and fails closed if the NVIDIA-only route is unavailable. Its only permitted hosted prompt is the built-in synthetic sample.
+**No public app URL is available.** The connected Cloudflare API showed `default_usage_model: standard`; the available evidence did not prove the account is Workers Free. A pre-existing D1 belonged to another project and was left unchanged. Buddy's D1 ID remains a placeholder. No Buddy database was created, no migration was applied remotely, no Worker was deployed, and no Cloudflare inference was called.
 
-| Vercel setting | Prepared value |
+The feature branch prepares a Vercel Node function and Neon adapter. No Vercel project or Neon database was created; `DATABASE_URL` is not configured. The Vercel AI Gateway dashboard showed no activated free credit or spend budget. The NVIDIA model is listed as Free but is trial-only and logs prompts/outputs; no provider terms were accepted and no hosted inference request was made. The adapter pins that model to NVIDIA only, accepts one built-in synthetic goal, disables fallback, and caps planning at 20 requests per UTC hour. These source safeguards do not prove live availability or account-specific cost status.
+
+Prepared Vercel manifest (not activated):
+
+| Setting | Prepared value |
 | --- | --- |
-| Git branch | `feat/vercel-neon-sample-hosting` |
-| Root Directory | `.` |
-| Framework Preset | Other (`framework: null`) |
-| Build Command | None |
-| Output Directory | `public` |
-| Install Command | Vercel npm default using `package-lock.json` |
-| Node runtime | `>=22` |
-| API Function | `api/[...path].js`, Node.js Web Handler, 60-second configured maximum |
-| Function files | `vercel.json` includes `migrations/neon/0001_tasks.sql` |
-| Database environment | Set `DATABASE_URL` in Vercel settings to an isolated Neon Postgres connection string |
-| AI auth | Vercel supplies `VERCEL_OIDC_TOKEN`; no API key is configured |
-| Allowed model/provider | `nvidia/nemotron-3.5-lightning-free`, NVIDIA only |
-| Planner budget | 20 requests per UTC hour, atomically enforced in that Neon database |
+| Project branch / Root Directory | `feat/vercel-neon-sample-hosting` / `.` |
+| Framework / Build / Output | Other / none / `public` |
+| Runtime / Function | Node.js `>=22`; `api/[...path].js`; 60-second maximum |
+| Database requirement | A new isolated Neon Postgres project. Set its connection string as server-side `DATABASE_URL`; `migrations/neon/0001_tasks.sql` creates the schema idempotently. No database or connection string exists for this branch. |
+| AI route | Vercel OIDC (`VERCEL_OIDC_TOKEN`), `nvidia/nemotron-3.5-lightning-free`, NVIDIA provider only; no key, alternate provider, retry, or fallback. |
+| Hosted input / quota | One built-in fictional sample goal only; 20 plan requests per UTC hour in the Neon database; public requests remain unverified. |
 
-If resource setup is authorized later, create a new isolated Neon project, configure its pooled `DATABASE_URL` as a Vercel server-side environment secret, connect only this repository/branch with the root settings above, and deploy only after reviewing the current account and provider conditions. No resource-creation step was taken for this branch. Neon currently lists the Free plan at $0 with no card required, 100 CU-hours, 1 GB storage, and 5 GB egress per project; compute is suspended until the next billing period if CU-hour or egress limits are reached ([Neon pricing](https://neon.com/pricing)). Vercel Hobby is free and pauses most features when included limits are exceeded ([Vercel Hobby plan](https://vercel.com/docs/plans/hobby)). Public pricing pages do not establish a particular account's plan, usage, AI Gateway route availability, or future quota status.
+## Likely judge questions
 
-## Repository, license, and reuse evidence
+**Does the demo use real AI?** Yes. The current local browser demo used the installed `qwen3.5:9b` model through Ollama for both the initial plan and failure-triggered replacement. No hosted model was called.
 
-Public repository: https://github.com/deepak-c04/buddy-ai-autonomous-task-agents
+**Can Buddy perform risky actions?** The current tool allowlist cannot send messages, book events, make purchases, or change files or calendars. It exposes read-only public lookup plus local checklist, draft, and calculator tools. Even a replacement plan remains blocked until a person approves that exact revision.
 
-No third-party code was copied into this project. The canonical user-owned Buddy AI project was reviewed read-only; its working tree had unrelated uncommitted edits and was left untouched. Its Task Planner in `main.py` (`TaskPlannerItem` and `parse_task_planner_model_content`) uses strict extra-field validation, with regression coverage in `tests/test_task_planner_capabilities.py`. This MVP independently adapts that behavior in `src/workflow.js` by rejecting unexpected keys on the plan, step, tool input, and checklist item before saving or execution; a valid step `id` is optional because the editor sends normalized plans back to the server. No Buddy source code, local data, or secrets were copied or reused. Three named foundation repositories were reviewed before implementation:
-
-| Repository | License evidence | Reused source |
-| --- | --- | --- |
-| [langchain-ai/langgraphjs](https://github.com/langchain-ai/langgraphjs/blob/main/LICENSE) | MIT | None |
-| [assistant-ui/assistant-ui](https://github.com/assistant-ui/assistant-ui/blob/main/LICENSE) | MIT | None |
-| [mastra-ai/mastra](https://github.com/mastra-ai/mastra) | GitHub reported `NOASSERTION`; no source taken | None |
-
-The project is published without an assigned reuse license (`LICENSE` file absent). Wikipedia result pages are linked and attribution is preserved; Wikipedia content is under CC BY-SA. Open-Meteo attribution and its CC BY 4.0 license are shown in the app. Model weights are not included; use of `qwen3.5:9b` in the local demo is through the installed Ollama runtime.
-
-The optional Vercel adapter uses installed dependencies `ai@7.1.1` (Apache-2.0; [Vercel AI SDK license](https://github.com/vercel/ai/blob/main/LICENSE)) and `@neondatabase/serverless@1.2.2` (MIT; [Neon serverless driver](https://github.com/neondatabase/serverless)). No dependency source was copied into the repository.
-
-## Known limitations
-
-- Hosted deployment and remote Cloudflare inference are unverified and blocked on confirming a Workers Free account plus a new, isolated D1 database. The Vercel/Neon path is only source-prepared; live deployment and inference remain unverified and require separate resource setup.
-- The hosted Vercel route is a synthetic demonstration only. NVIDIA logs its prompts and outputs and labels the model trial-only; it must not receive real user tasks or sensitive data.
-- The local adapter uses Node's built-in SQLite and is for development/demo; production uses D1.
-- Reminders are shown while Buddy is open. Optional browser notifications require permission; there is no background scheduler or push service.
-- Tool behavior and data coverage depend on Wikipedia and Open-Meteo availability.
-- Tool execution is intentionally narrow: no messages, purchases, bookings, file access, or calendar changes.
-
-## Competition brief note
-
-The user-provided “AI Agents Hackathon: Themes” document is treated as the working brief. The user confirmed there are no competition rules to apply and approved proceeding with the five briefs as written. Document authorship and code-reuse/cross-team policy were not independently verified.
+The user-provided “AI Agents Hackathon: Themes” document is treated as the working brief. The user confirmed no competition rules apply; organizer authorship and code-reuse/cross-team policy were not independently verified.
