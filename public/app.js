@@ -14,6 +14,9 @@ const promptChips = [...document.querySelectorAll(".prompt-chip")];
 let activeTask = null;
 let isExecuting = false;
 let reminderTimer = null;
+let hostedDemoOnly = false;
+let hostedDemoGoal = "";
+let storageProvider = "persistent task database";
 
 function make(tag, className, text) {
   const element = document.createElement(tag);
@@ -149,10 +152,12 @@ function moveStep(index, amount) {
 }
 
 function renderPlan(task) {
-  const locked = task.status !== "pending" || isExecuting;
+  const locked = task.status !== "pending" || isExecuting || hostedDemoOnly;
   const needsClarification = task.status === "needs_clarification";
   document.querySelector("#plan-section .section-kicker").textContent = needsClarification ? "ONE QUICK CLARIFICATION" : "YOUR PLAN IS READY";
-  document.querySelector("#plan-heading").textContent = needsClarification ? "One detail will make this plan useful." : "Review and edit every step.";
+  document.querySelector("#plan-heading").textContent = needsClarification
+    ? "One detail will make this plan useful."
+    : hostedDemoOnly ? "Review the fictional sample plan." : "Review and edit every step.";
   document.querySelector(".ai-pill").textContent = needsClarification ? "WAITING FOR DETAILS" : "PLANNED WITH LIVE AI";
   document.querySelector("#plan-title-edit").value = task.plan?.title || "";
   document.querySelector("#plan-summary-edit").value = task.plan?.summary || "";
@@ -174,6 +179,7 @@ function renderPlan(task) {
   document.querySelector("#plan-title-edit").disabled = locked;
   document.querySelector("#plan-summary-edit").disabled = locked;
   document.querySelector("#save-plan").disabled = locked;
+  document.querySelector("#save-plan").hidden = hostedDemoOnly;
   document.querySelector("#cancel-plan").disabled = ["done", "cancelled"].includes(task.status) || isExecuting;
   document.querySelector("#approve-check").disabled = task.status !== "pending" || isExecuting;
   runButton.disabled = !approveCheck.checked || task.status !== "pending" || isExecuting;
@@ -182,6 +188,8 @@ function renderPlan(task) {
   const clarificationBox = document.querySelector("#clarification-box");
   clarificationBox.hidden = !needsClarification;
   document.querySelector("#clarification-question").textContent = task.clarification || "Add the missing detail so Buddy can make a useful plan.";
+  document.querySelector("#clarification-input").disabled = hostedDemoOnly;
+  document.querySelector("#clarification-submit").hidden = hostedDemoOnly;
   document.querySelector(".approval-check").hidden = task.status === "needs_clarification";
   document.querySelector(".approval-box").hidden = needsClarification;
 
@@ -269,7 +277,7 @@ function renderTraces(task) {
   document.querySelector("#complete-mark").className = `complete-mark ${statusClass(task.status)}`;
   resultsSection.hidden = !(task.traces || []).length;
   const replanBox = document.querySelector("#replan-box");
-  replanBox.hidden = ["done", "cancelled"].includes(task.status) || isExecuting;
+  replanBox.hidden = hostedDemoOnly || ["done", "cancelled"].includes(task.status) || isExecuting;
 }
 
 function renderTask(task, { scroll = false } = {}) {
@@ -338,7 +346,7 @@ async function loadTask(id) {
     const { task } = await request(`/api/tasks/${id}`);
     approveCheck.checked = false;
     renderTask(task, { scroll: true });
-    setExecutionMessage("Loaded from Cloudflare D1 task history.");
+    setExecutionMessage(`Loaded from ${storageProvider} task history.`);
   } catch (error) { setNotice(error.message, "error"); }
 }
 
@@ -363,10 +371,28 @@ async function claimReminders() {
 async function initialize() {
   await request("/api/session");
   const health = await request("/api/health");
-  const storageProvider = health.storageProvider || "persistent task database";
+  storageProvider = health.storageProvider || "persistent task database";
   const aiProvider = health.aiProvider || "server-side AI";
+  hostedDemoOnly = health.hostedDemoOnly === true;
+  if (hostedDemoOnly) {
+    hostedDemoGoal = String(health.demoGoal || "");
+    goalInput.value = hostedDemoGoal;
+    goalInput.readOnly = true;
+    reminderInput.disabled = true;
+    document.querySelector(".reminder-field").hidden = true;
+    document.querySelector(".input-hint").textContent = "Hosted preview is locked to the built-in fictional student meetup.";
+    document.querySelector("#plan-button span:first-child").textContent = "Plan safe sample";
+    promptChips.forEach((chip) => { chip.hidden = true; });
+    const disclosure = document.querySelector("#hosted-data-notice");
+    disclosure.textContent = health.hostedDataNotice || disclosure.textContent;
+  } else {
+    document.querySelector("#hosted-data-notice").hidden = true;
+  }
+  goalInput.dispatchEvent(new Event("input"));
   document.querySelector("#history-kicker").textContent = `SAVED IN ${storageProvider.toUpperCase()}`;
-  document.querySelector("#privacy-copy").textContent = `Goals and traces are saved to ${storageProvider} for this secure browser session. ${aiProvider} receives your goal; approved lookup terms go to their listed public sources.`;
+  document.querySelector("#privacy-copy").textContent = hostedDemoOnly
+    ? `Only the built-in fictional sample can be sent to ${aiProvider}. NVIDIA may log its prompt and response. The sample task trace is saved in ${storageProvider} for this secure browser session.`
+    : `Goals and traces are saved to ${storageProvider} for this secure browser session. ${aiProvider} receives your goal; approved lookup terms go to their listed public sources.`;
   document.querySelector("#ai-provider-label").textContent = aiProvider;
   await refreshHistory();
   await claimReminders();
@@ -386,13 +412,16 @@ form.addEventListener("submit", async (event) => {
   planButton.disabled = true;
   planButton.querySelector("span:first-child").textContent = "Thinking…";
   try {
-    const { task } = await postJson("/api/plan", { goal: goalInput.value, reminderAt: reminderInput.value || null });
+    const payload = hostedDemoOnly
+      ? { goal: hostedDemoGoal }
+      : { goal: goalInput.value, reminderAt: reminderInput.value || null };
+    const { task } = await postJson("/api/plan", payload);
     approveCheck.checked = false;
     renderTask(task, { scroll: true });
     setExecutionMessage(task.status === "needs_clarification" ? "Answer the question below, then review the new plan." : "Plan ready. Edit the ordered steps, then approve before the tools run.");
     await refreshHistory();
   } catch (error) { setNotice(error.message, "error"); }
-  finally { planButton.disabled = false; planButton.querySelector("span:first-child").textContent = "Make my plan"; }
+  finally { planButton.disabled = false; planButton.querySelector("span:first-child").textContent = hostedDemoOnly ? "Plan safe sample" : "Make my plan"; }
 });
 
 document.querySelector("#save-plan").addEventListener("click", async () => {
@@ -406,9 +435,12 @@ runButton.addEventListener("click", async () => {
   isExecuting = true;
   runButton.disabled = true;
   try {
-    const editedPlan = planFromEditor();
-    const saved = await postJson(`/api/tasks/${activeTask.id}/save-plan`, { revision: activeTask.revision, plan: editedPlan });
-    let task = saved.task;
+    let task = activeTask;
+    if (!hostedDemoOnly) {
+      const editedPlan = planFromEditor();
+      const saved = await postJson(`/api/tasks/${activeTask.id}/save-plan`, { revision: activeTask.revision, plan: editedPlan });
+      task = saved.task;
+    }
     approveCheck.checked = false;
     renderTask(task);
     const approved = await postJson(`/api/tasks/${task.id}/approve`, { revision: task.revision, approved: true });
@@ -476,7 +508,7 @@ document.querySelector("#replan-button").addEventListener("click", async () => {
 
 document.querySelector("#new-task").addEventListener("click", () => {
   activeTask = null;
-  goalInput.value = "";
+  goalInput.value = hostedDemoOnly ? hostedDemoGoal : "";
   reminderInput.value = "";
   goalInput.dispatchEvent(new Event("input"));
   approveCheck.checked = false;

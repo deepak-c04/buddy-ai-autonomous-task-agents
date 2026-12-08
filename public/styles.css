@@ -86,6 +86,9 @@ h1 span { color: var(--teal); }
 .step-label span { display: grid; place-items: center; width: 23px; height: 23px; border: 1px solid #d5dfdb; border-radius: 50%; font: 10px "DM Mono", monospace; color: var(--teal); }
 .goal-card, .plan-card, .results-topline { background: var(--white); border: 1px solid #e4e9e5; border-radius: 14px; box-shadow: 0 9px 30px rgba(44, 63, 60, .045); }
 .goal-card { padding: 21px 22px 15px; transition: border .2s ease, box-shadow .2s ease; }
+.hosted-data-notice { margin: 0 0 12px; padding: 12px 14px; border: 1px solid #e7d6a8; border-radius: 10px; color: #665528; background: #fbf7e9; font-size: 11px; line-height: 1.6; }
+.hosted-data-notice strong { color: #4f401c; }
+.hosted-data-notice[hidden] { display: none; }
 .goal-card:focus-within { border-color: #9cc8bb; box-shadow: 0 0 0 3px rgba(52, 135, 115, .08); }
 .goal-card textarea { display: block; width: 100%; min-height: 91px; padding: 0; resize: vertical; color: var(--ink); border: 0; outline: 0; background: transparent; font-size: 14px; line-height: 1.65; }
 .goal-card textarea::placeholder { color: #a0aaa9; }

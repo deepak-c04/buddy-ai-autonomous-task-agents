@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "outputDirectory": "public",
+  "fluid": true,
+  "functions": {
+    "api/*.js": {
+      "maxDuration": 60,
+      "includeFiles": "migrations/neon/0001_tasks.sql"
+    }
+  }
+}

@@ -162,10 +162,9 @@ async function generatePlan(env, goal, context, fetchImpl = fetch) {
   ];
   if (env.BUDDY_LOCAL_AI_URL) return generateLocalPlan(env, messages, fetchImpl);
   if (!env.AI?.run) throw new Error("Workers AI is not configured.");
-  const attempts = [
-    { model: env.AI_MODEL || AI_MODEL, jsonMode: true, maxTokens: 1_100 },
-    { model: FALLBACK_MODEL, jsonMode: false, maxTokens: 850 },
-  ];
+  if (env.BUDDY_PLAN_BUDGET?.consume) await env.BUDDY_PLAN_BUDGET.consume();
+  const attempts = [{ model: env.AI_MODEL || AI_MODEL, jsonMode: true, maxTokens: 1_100 }];
+  if (!env.BUDDY_DISABLE_AI_FALLBACK) attempts.push({ model: FALLBACK_MODEL, jsonMode: false, maxTokens: 850 });
   let lastError;
 
   for (const attempt of attempts) {
@@ -185,6 +184,7 @@ async function generatePlan(env, goal, context, fetchImpl = fetch) {
     }
   }
 
+  if (env.BUDDY_DISABLE_AI_FALLBACK && lastError) throw lastError;
   throw new Error(lastError?.message || "AI planning failed.");
 }
 
@@ -315,17 +315,30 @@ async function createPlan(request, env, fetchImpl) {
     reminderAt = validReminder(body?.reminderAt);
   } catch (error) { return jsonResponse({ error: error.message }, 400); }
 
+  if (env.BUDDY_HOSTED_DEMO_ONLY && (goal !== env.BUDDY_HOSTED_DEMO_GOAL || context || reminderAt)) {
+    return jsonResponse({ error: "The hosted preview accepts only its built-in fictional student meetup sample, with no extra information or reminder." }, 400);
+  }
+
   const sessionId = getSessionId(request);
   if (!sessionId) return jsonResponse({ error: "Your browser session expired. Reload the page to continue." }, 401);
   if (!env.DB) return jsonResponse({ error: "Task history database is not configured." }, 503);
-  if (!env.AI?.run && !env.BUDDY_LOCAL_AI_URL) return jsonResponse({ error: "Workers AI is not configured." }, 503);
+  if (!env.AI?.run && !env.BUDDY_LOCAL_AI_URL) {
+    return jsonResponse({ error: env.BUDDY_HOSTED_DEMO_ONLY ? "Vercel OIDC is not available for the hosted free model." : "Workers AI is not configured." }, 503);
+  }
   if (await countTasks(env.DB, sessionId) >= MAX_TASKS_PER_SESSION) {
     return jsonResponse({ error: "This browser session has 40 saved tasks. Delete an old item from Recent tasks before adding another." }, 429);
   }
 
   let generated;
   try { generated = await generatePlan(env, goal, context, fetchImpl); } catch (error) {
-    console.warn(JSON.stringify({ event: "buddy_plan_failed", provider: env.BUDDY_LOCAL_AI_URL ? "ollama-local" : "workers-ai", errorName: error?.name || "Error", reason: error?.message || "Unknown planner error" }));
+    if (error?.code === "BUDDY_PLAN_BUDGET_EXCEEDED") {
+      return jsonResponse({ error: "The hosted demo has reached its hourly planning cap. Try again after the reset." }, 429, { "retry-after": String(error.retryAfterSeconds || 60) });
+    }
+    const status = Number(error?.statusCode || error?.status);
+    if (env.BUDDY_HOSTED_DEMO_ONLY && status === 429) {
+      return jsonResponse({ error: "The free hosted AI route is rate-limited. Try again later." }, 429, { "retry-after": "60" });
+    }
+    console.warn(JSON.stringify({ event: "buddy_plan_failed", provider: env.BUDDY_LOCAL_AI_URL ? "ollama-local" : env.BUDDY_AI_PROVIDER || "workers-ai", errorName: error?.name || "Error" }));
     return jsonResponse({ error: "The planner could not return a valid plan. Check its configuration, add detail, or try again later." }, 502);
   }
 
@@ -362,6 +375,7 @@ async function replanTask(request, env, taskId, fetchImpl) {
   if (!checkOrigin(request)) return jsonResponse({ error: "Cross-origin requests are not accepted." }, 403);
   const sessionId = getSessionId(request);
   if (!sessionId) return jsonResponse({ error: "Your browser session expired. Reload the page to continue." }, 401);
+  if (env.BUDDY_HOSTED_DEMO_ONLY) return jsonResponse({ error: "Free-form replanning is unavailable in the hosted synthetic demo. Use the local Ollama preview for personal tasks." }, 403);
   let body;
   try { body = await readBoundedJson(request); } catch (error) { return jsonResponse({ error: error.message }, 400); }
   let context;
@@ -394,6 +408,7 @@ async function savePlan(request, env, taskId) {
   if (!checkOrigin(request)) return jsonResponse({ error: "Cross-origin requests are not accepted." }, 403);
   const sessionId = getSessionId(request);
   if (!sessionId) return jsonResponse({ error: "Your browser session expired. Reload the page to continue." }, 401);
+  if (env.BUDDY_HOSTED_DEMO_ONLY) return jsonResponse({ error: "The hosted synthetic demo plan is read-only. Use the local Ollama preview to edit personal plans." }, 403);
   let body;
   try { body = await readBoundedJson(request); } catch (error) { return jsonResponse({ error: error.message }, 400); }
   let plan;
@@ -549,10 +564,13 @@ async function apiRequest(request, env, fetchImpl) {
     return jsonResponse({
       ok: true,
       model: localAI ? env.BUDDY_LOCAL_AI_MODEL || "Local Ollama" : env.AI_MODEL || AI_MODEL,
-      aiReady: Boolean(env.AI?.run || localAI),
-      aiProvider: localAI ? "Ollama (local)" : "Cloudflare Workers AI",
-      databaseReady: Boolean(env.DB),
+      aiReady: Boolean(env.AI?.run || localAI) && env.BUDDY_AI_CONFIGURED !== false,
+      aiProvider: localAI ? "Ollama (local)" : env.BUDDY_AI_PROVIDER || "Cloudflare Workers AI",
+      databaseReady: Boolean(env.DB) && env.BUDDY_DATABASE_CONFIGURED !== false,
       storageProvider: env.BUDDY_STORAGE_LABEL || "Cloudflare D1",
+      hostedDemoOnly: Boolean(env.BUDDY_HOSTED_DEMO_ONLY),
+      hostedDataNotice: env.BUDDY_HOSTED_DEMO_NOTICE || null,
+      demoGoal: env.BUDDY_HOSTED_DEMO_ONLY ? env.BUDDY_HOSTED_DEMO_GOAL : null,
     });
   }
 
@@ -602,7 +620,11 @@ async function apiRequest(request, env, fetchImpl) {
 export async function handleApiRequest(request, env, fetchImpl = fetch) {
   try { return await apiRequest(request, env, fetchImpl); } catch (error) {
     console.error(JSON.stringify({ event: "buddy_api_failed", errorName: error?.name || "Error" }));
-    return jsonResponse({ error: "Buddy could not complete that request. Reload the task or try again." }, 500);
+    return jsonResponse({
+      error: env.BUDDY_HOSTED_DEMO_ONLY
+        ? "Hosted task storage or a required service is temporarily unavailable. Try again later."
+        : "Buddy could not complete that request. Reload the task or try again.",
+    }, env.BUDDY_HOSTED_DEMO_ONLY ? 503 : 500);
   }
 }
 
