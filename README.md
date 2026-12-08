@@ -6,7 +6,7 @@ Buddy turns a plain-language goal into an editable dependency graph. It checks t
 
 **Verified implementation commit:** `6e9bac50911d3604c302cd474580e171878c14ed` (dependency graph, typed contracts, revision-scoped execution, local website preview, press-to-dictate goal input, and request-scoped Vercel OIDC).
 
-**Release state:** The local demo is ready. An isolated Vercel Hobby project named `buddy-ai-niat` now exists with Standard Protection; no hosted URL is available yet because Neon and deployment checks are still pending. The production alias will be public while preview and generated deployment URLs stay protected.
+**Release state:** The local demo is ready. The isolated Vercel Hobby project `buddy-ai-niat` is connected to this repository with `feat/vercel-neon-sample-hosting` set as its production branch and Standard Protection enabled. A temporary Neon database is configured and its schema was verified. No hosted URL is available yet: Vercel blocked direct uploads at its free API upload quota, and the prebuilt attempt did not create a deployment. Git integration is now the deployment path.
 
 **Current judge path:** [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md) includes the three-minute task-agent path and a website-by-voice path. The website path was exercised with local Ollama, approval, an in-app preview, and an HTML download; the physical microphone path is not claimed as tested.
 
@@ -135,15 +135,15 @@ Deployment is **not complete**. The connected Cloudflare account reported `defau
 
 Cloudflare pricing references: [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/), [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/). These describe product limits, not this account's plan.
 
-### Vercel + Neon hosted sample adapter (project created, database pending)
+### Vercel + Neon hosted sample adapter (Git connected, deployment pending)
 
-The `feat/vercel-neon-sample-hosting` branch prepares a second Node runtime for the same API. It does not replace the Cloudflare files or local Ollama/SQLite path. The isolated Vercel Hobby project exists with Standard Protection, but no Neon database or deployment is available yet; no hosted inference has been sent.
+The `feat/vercel-neon-sample-hosting` branch prepares a second Node runtime for the same API. It does not replace the Cloudflare files or local Ollama/SQLite path. The isolated Vercel Hobby project is connected to the public GitHub repository; its production branch is explicitly set to `feat/vercel-neon-sample-hosting`, with Standard Protection enabled. A separate unclaimed Neon database is configured, but the Vercel project has no deployment and no hosted inference has been sent.
 
 The app accepts only this built-in fictional task in hosted mode: “Plan a student meetup outdoors in Hyderabad, India this Saturday, 2026-12-12. Check the weather, make a prep checklist, and draft a short invite.” The API rejects any other goal, added context, reminder, plan edit, or manual replan. The UI displays the data notice before input and locks the sample goal. This restriction is required because the selected NVIDIA free trial route logs prompts and outputs for product improvement and is labeled trial-only, not for production or business-critical use. Do not send personal, confidential, or sensitive information. Use the local Ollama route for free-form tasks. See NVIDIA's [model terms and data handling](https://vercel.com/ai-gateway/models/nvidia/nemotron-3.5-lightning-free).
 
 The model ID is fixed to `nvidia/nemotron-3.5-lightning-free`; `providerOptions.gateway.only` allows only NVIDIA, retries are disabled, and there is no alternate model/provider fallback. The planner output is capped at 1,100 tokens and 20 KB; prompts are capped at 8,000 characters. A Neon-backed atomic counter allows at most 20 plan generations per UTC hour across that database. If the route, OIDC token, or database is unavailable, hosted planning fails closed. This cap protects planner calls; it does not establish provider availability, free account status, or a live quota guarantee.
 
-#### Prepared Vercel project settings
+#### Current Vercel project settings
 
 | Setting | Value |
 | --- | --- |
@@ -153,16 +153,18 @@ The model ID is fixed to `nvidia/nemotron-3.5-lightning-free`; `providerOptions.
 | Build Command | None; the app has no build step |
 | Output Directory | `public` |
 | Install | Vercel's npm install using `package-lock.json` |
-| Node.js | `>=22` (`engines` in `package.json`) |
+| Node.js | Vercel project `26.x`; package supports `>=22` |
 | Function | `api/[...path].js`, Node Web Handler, maximum duration 60 seconds |
 | Runtime config | `vercel.json` includes `migrations/neon/0001_tasks.sql` with the API function |
-| Required environment | `DATABASE_URL` set in Vercel project settings to the Neon Postgres connection string |
+| Required environment | Production `DATABASE_URL` is configured as a sensitive Vercel Secret |
 | AI authentication | `@vercel/oidc` reads the request-scoped Vercel OIDC token inside each function call; no `AI_GATEWAY_API_KEY` is configured or committed |
 | AI route | `nvidia/nemotron-3.5-lightning-free`, NVIDIA provider only; failure does not fall back |
 
-The Neon adapter applies idempotent `CREATE TABLE/INDEX IF NOT EXISTS` statements on first database use and caches initialization per warm function instance. It maps Buddy's existing parameterized D1-style queries to Neon HTTP queries, so tasks, plan history, traces, and reminder claims use Postgres. The database must be a new, isolated Neon project with the `DATABASE_URL` secret configured in Vercel; the current checks use fake Neon responses rather than a live database.
+The Neon adapter applies idempotent `CREATE TABLE/INDEX IF NOT EXISTS` statements on first database use and caches initialization per warm function instance. It maps Buddy's existing parameterized D1-style queries to Neon HTTP queries, so tasks, plan history, traces, and reminder claims use Postgres. The isolated Claimable Neon project `buddy-ai-niat-neon` is in `aws-ap-southeast-1` and remains unclaimed. Its expiry is `2026-12-11T14:40:47.601Z`; Claimable Neon documents 100 MB storage and 1 GB transfer caps. The schema migration was applied twice from fresh adapter instances and the `tasks` table was confirmed. App tests still use fake Neon responses; no hosted task request or hosted AI inference has been made. The connection string is only in ignored `.env.neon.local` and Vercel's production Secret.
 
-Vercel's [Hobby plan](https://vercel.com/docs/plans/hobby) is free and pauses most features when included limits are exceeded. Neon Claimable's official docs describe an unclaimed project that expires after 72 hours with 100 MB storage and 1 GB transfer ([limits and expiry](https://neon.com/docs/reference/claimable-neon)). The database has not been created yet. These public limits do not verify a created resource's actual usage. The read-only AI Gateway dashboard check showed no team spend budget, no usage, and no activated free credit. The selected model catalog page labels the route Free, but hosted inference has not been called. This source adapter is not deployment evidence and makes no hosted AI or persistence claim.
+Vercel's [Hobby plan](https://vercel.com/docs/plans/hobby) is free and pauses most features when included limits are exceeded. Neon Claimable's [official docs](https://neon.com/docs/reference/claimable-neon) describe an unclaimed project that expires after 72 hours with 100 MB storage and 1 GB transfer; this project's reported expiry is `2026-12-11T14:40:47.601Z`. The read-only AI Gateway dashboard check showed no team spend budget, no usage, and no activated free credit. The selected model catalog page labels the route Free, but hosted inference has not been called.
+
+The first Vercel CLI source upload failed with `missing_archive`: the free API reported more than 5,000 upload requests in 24 hours (`api-upload-free`) and suggested `--archive=tgz`. One prebuilt deployment attempt also returned an error; `vercel list` confirmed that no deployment was created. No further source or prebuilt uploads will be attempted. The existing GitHub repository is connected to this project, and its production branch is set to the feature branch before the next deployment.
 
 ## Checks and evidence
 
@@ -174,14 +176,16 @@ npm run test
 npm run eval:offline
 npm run deploy:dry
 npx --yes vercel@latest build --yes --environment preview
+npx --yes vercel@latest build --prod --project buddy-ai-niat --yes
 ```
 
 Verified on 2026-12-08:
 
-- `npm run check` passed all JavaScript syntax checks and **32 tests, 0 failures**; `npm run test` independently passed **32/32**. Coverage includes malformed website plans and HTML, approval gating, typed draft-to-website binding, HTML escaping/CSP/size limits, hosted website blocking, no-network rendering, malformed dependency graphs, stale references, retry/idempotency, bounded schema correction, persistence, reminders, per-request Vercel OIDC retrieval, and hosted adapter error/quota behavior. Hosted adapter tests use fakes; no live Neon or Vercel AI request was made.
+- `npm run check` passed all JavaScript syntax checks and **32 tests, 0 failures**; `npm run test` independently passed **32/32**. Coverage includes malformed website plans and HTML, approval gating, typed draft-to-website binding, HTML escaping/CSP/size limits, hosted website blocking, no-network rendering, malformed dependency graphs, stale references, retry/idempotency, bounded schema correction, persistence, reminders, per-request Vercel OIDC retrieval, and hosted adapter error/quota behavior. Hosted adapter tests use fakes. Separately, a live Neon schema migration was applied and checked; no hosted task operation or Vercel AI request was made.
 - `npm run eval:offline` passed its fixed synthetic fixtures: 5/5 valid plans accepted, 9/9 adversarial plans rejected, 3/3 workflow steps completed, 1/1 website rendered, 7/7 unsafe actions rejected, and 0 network calls. These counts describe only the listed cases, not general accuracy or an LLM benchmark.
 - `npm run deploy:dry` passed. Wrangler 4.171.1 bundled 3 public assets and showed the D1, AI, and assets bindings. This local dry run did not create or deploy cloud resources and does not test the separate Vercel function.
 - `npx --yes vercel@latest build --yes --environment preview` passed for the linked project and wrote `.vercel/output`; this is a local build only and does not deploy or test live services.
+- `npx --yes vercel@latest build --prod --project buddy-ai-niat --yes` passed and produced 343 prebuilt files (4.7 MB); this local build did not deploy.
 - Live local recovery check: `/api/health` returned `ok: true` with Ollama and SQLite ready. A synthetic `/api/plan` request returned HTTP 201 with a pending two-step plan after one local schema correction; the temporary smoke-test task was deleted. The refreshed browser page showed Local SQLite and Ollama (local), with no `Failed to fetch` notice. No hosted model or public tool was called.
 - Live local website path: `qwen3.5:9b` produced a two-step draft-to-website plan. After plan approval, both steps completed in order; the HTML trace persisted across a fresh task read. Website rendering made zero outbound requests. In the isolated browser tab the preview rendered in a sandboxed iframe, and the download event produced `morning-crumb.html`. This was a synthetic text-input rehearsal; browser microphone capture was not used.
 - The separate current-branch UI showed the bakery website quick prompt and completed in-app preview. The user's pre-existing `127.0.0.1:8788` browser tab and its saved study task were left unchanged.
@@ -208,8 +212,8 @@ The optional Vercel adapter declares `ai@7.1.1` (Apache-2.0; [upstream license](
 
 ## Known limits
 
-- No hosted app URL is available. The isolated Vercel Hobby project exists with Standard Protection, but Neon, deployment, and live inference remain pending final verification. The Cloudflare Free plan and isolated D1 are unverified and untouched.
-- The Vercel/Neon adapter is prepared on `feat/vercel-neon-sample-hosting`; no database, deployment, or live model call has been made. It reads Vercel's OIDC token per request through `@vercel/oidc`, pins the trial-only model to NVIDIA with no fallback, and accepts only the built-in synthetic sample.
+- No hosted app URL is available. The Vercel Hobby project is connected to the public GitHub repository, with the feature branch set for production; Neon is unclaimed and expires at the timestamp above. Direct Vercel source uploads hit the free API request quota; the Git-triggered deployment remains unverified. The Cloudflare Free plan and isolated D1 are unverified and untouched.
+- The Vercel/Neon adapter reads Vercel's OIDC token per request through `@vercel/oidc`, pins the trial-only model to NVIDIA with no fallback, and accepts only the built-in synthetic sample. No hosted model call or end-to-end hosted task request has been made.
 - The demo uses local Ollama and local SQLite. Production Workers AI and remote D1 have not been exercised against Cloudflare.
 - Browser voice dictation depends on the browser's limited-availability `SpeechRecognition` API. Default recognition may send audio to the browser's service; Buddy receives the transcript for planning. The physical microphone path was not exercised in this verification, and voice plus website generation are disabled in the hosted sample mode. See [MDN's SpeechRecognition documentation](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition).
 - Website generation creates one static HTML page from bounded Markdown text. It does not generate JavaScript, connect to external services, write a file without the user's download click, or publish a site. Multiple pages and hosting require separate work.
