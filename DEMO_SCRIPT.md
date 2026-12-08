@@ -1,12 +1,26 @@
-# Buddy AI demo script — prior verified recording
+# Buddy AI — 4:28 video narration
 
-Recorded file: [`outputs/buddy-ai-demo.mp4`](outputs/buddy-ai-demo.mp4). Duration **205.07 seconds (3:25)**, H.264, 1440×800, 15 fps, silent, 1.22 MB. FFmpeg decoded the complete MP4 with exit code 0. Start, plan, typed-binding, completed-tool, deliberate-failure, revision-2 approval-gate, reload, and ending frames were inspected.
+This script matches [`outputs/buddy-ai-judge-demo.mp4`](outputs/buddy-ai-judge-demo.mp4), a silent 4:28 edit made from two real local browser captures plus short title and explanation cards. The bakery workflow is the newer successful local Ollama capture. The recovery sequence is a clearly labeled earlier local capture. The video uses typed fictional goals; microphone capture is not verified. No hosted model call was made for this video.
 
-This is a real browser-page capture of the Buddy app using the installed `qwen3.5:9b` model through loopback Ollama and a dedicated local SQLite file. The goals and tool data are fictional. The video makes no public tool or hosted AI call; two browser HTTPS attempts were blocked and zero external browser requests completed. The visible failure, replacement plan, disabled Run button, and saved history are actual states produced by Buddy.
+| Time | What appears | Say this |
+| --- | --- | --- |
+| 0:00–0:12 | Buddy title and problem | “Buddy turns a big goal into a plan you can inspect before anything runs. Then it shows the steps, tool inputs, and results.” |
+| 0:12–0:22 | Fictional bakery demo card | “I’m using a typed request for a fictional bakery. This website workflow runs locally with Ollama.” |
+| 0:22–1:43 | Real local bakery run: goal, AI plan, approval, website preview, tool trace, and HTML download | “I asked for a one-page website for Sample Crumb Bakery. The local model planned two steps: draft the copy, then build the page. The website step receives the draft through a typed reference. I review the plan and approve this revision before Buddy runs either tool. Both steps finish, and the trace shows the resolved input and result. The preview is sandboxed. I can download the standalone HTML, but Buddy does not publish it.” |
+| 1:43–1:53 | Card identifying a prior local recording | “The next safety example is a separate, earlier local capture. It is not part of the bakery run.” |
+| 1:53–3:18 | Prior local divide-by-zero failure, replacement plan, approval gate, and saved task history | “This plan deliberately tries to divide by zero. Buddy records the calculator error, then the local model proposes one replacement plan. That new revision is still pending. Its approval box is empty and Run is disabled until a person reviews it. The saved task and its trace remain available after reload.” |
+| 3:18–3:36 | Local architecture card | “For these captures, the browser talks to the Buddy API, the planner runs on loopback Ollama, approved tools run in order, and task history uses local SQLite. The trace records each step’s inputs and observations.” |
+| 3:36–3:56 | Approval, privacy, and voice limitation card | “Buddy asks for approval before execution and again after a replan. Website output is static HTML in a sandbox. This recording uses fictional text typed into the browser. Microphone capture and live transcription have not been verified.” |
+| 3:56–4:16 | Hosted status card | “The public sample page and health route returned 200, but that does not prove hosted inference. A user-reported hosted plan attempt returned an error; I have not confirmed its cause or a successful hosted plan. I made no hosted model call for this video. Hosted input remains synthetic-only because the provider logs prompts.” |
+| 4:16–4:28 | Closing card | “Buddy combines AI planning, typed checks, human approval, bounded tools, and visible results. It creates a website draft; a person decides what happens next.” |
 
-## Setup for a live three-minute judge demo
+## Website prompt shown in the video
 
-Requirements: Node.js 22 or newer, npm, Ollama, and the `qwen3.5:9b` model. No API key or cloud account is needed.
+> Create a one-page website for a fictional bakery called Sample Crumb. Include a welcome, menu highlights, opening hours, and contact details.
+
+## Live local demo setup
+
+Requirements: Node.js 22 or newer, npm, Ollama, and the `qwen3.5:9b` model.
 
 ```sh
 npm ci
@@ -14,40 +28,12 @@ ollama pull qwen3.5:9b
 BUDDY_LOCAL_DB_PATH=/tmp/buddy-judge-demo.sqlite PORT=8789 npm run dev:ollama
 ```
 
-Open <http://127.0.0.1:8789>. Confirm the status shows `Ollama (local)` and `Local SQLite`. Use a fresh browser session if you want empty task history. The prerecorded video is self-contained and needs no server running.
+Open <http://127.0.0.1:8789>. Confirm the status says `Ollama (local)` and `Local SQLite`. Enter the bakery prompt above. Review the two-step draft-to-website plan, approve it, inspect the preview and trace, and download the HTML. The browser’s **Speak your goal** feature is press-to-talk; browser support and microphone capture are unverified, so use typed input for a reproducible demo.
 
-### Three-minute live path
+## Video evidence and boundaries
 
-1. Enter: “Plan a fictional indoor study group for six classmates. Prepare a checklist and a short invitation using only local tools. Do not search the web or check weather.” Optionally press **Speak your goal**, dictate that goal, and review the transcript before submitting. Generate the plan with local Ollama. The verified MP4 predates voice input and does not show microphone use.
-2. In the editor, set step one to `checklist` with an `items` list. Set step two to `draft`; set its body to a typed reference to step one’s `items[0].text`, type `string`, and add step one as its dependency.
-3. Save edits and confirm the plan remains pending. Check the approval box and run. Show the checklist and draft results, then expand the draft trace to show the resolved input binding.
-4. Reload the page. Show the completed task in Recent tasks from SQLite.
-
-The separate 3:25 video adds a real divide-by-zero failure and automatic replacement plan so the revision-2 approval gate can be reviewed without rushing the live path.
-
-## Recorded video timeline
-
-| Time | Visible state | Presenter point (no narration is embedded) |
-| --- | --- | --- |
-| 0:00–0:15 | Buddy goal form; local provider status | This is the real responsive app, using Ollama and SQLite on this machine. |
-| 0:15–0:40 | Local model plan appears; editable steps | Buddy generated this plan from the fictional study-group goal. The person can inspect it before tools run. |
-| 0:40–0:55 | Checklist and draft steps with dependency and typed `$ref` | The second step consumes a string output from its dependency. |
-| 0:55–1:25 | Approved local checklist and draft results; expanded trace | Both bounded tools completed. The trace records the resolved `items[0].text` value passed into the draft. |
-| 1:25–1:55 | Fictional safety-test plan, calculator input `1200 / 0`, saved failure | Buddy shows the actual calculator error and the exact failed input. |
-| 1:55–2:20 | AI replacement plan, revision 2, previous failed revision, approval controls | The replacement is pending; the approval checkbox is empty and Run is disabled. The person must review the new plan. |
-| 2:20–2:45 | Browser reload; revision 2 remains pending | SQLite restores the task and its fresh-approval requirement across reload. |
-| 2:45–3:25 | Two-task history: one done, one pending | The finished task and unapproved replacement remain visible in saved history. |
-
-## Evidence boundary
-
-The video verifies local Ollama planning, local checklist/draft/calculator execution, typed binding, one failure-triggered replan, fresh approval, and SQLite reload. It predates the browser voice and website features and does not demonstrate them. It also does not demonstrate live Wikipedia/Open-Meteo calls, Cloudflare Workers AI, a remote database, Vercel inference, or a hosted app. The older narrated 3:42 sequential-MVP video remains available from the [historical GitHub release](https://github.com/deepak-c04/buddy-ai-autonomous-task-agents/releases/latest/download/buddy-ai-demo.mp4); it predates the dependency-graph upgrade.
-
-## Website-by-voice path (about 90 seconds)
-
-Start the local app and Ollama using the setup above. In a supported browser, press **Speak your goal** and say:
-
-> Create a one-page website for a fictional bakery called Sample Crumb. Include a welcome, menu highlights, opening hours, and contact details.
-
-The browser may ask for microphone permission. Its speech service may receive audio; read the on-screen disclosure before use. After recognition, Buddy automatically sends the transcript to the local planner and shows an editable two-step plan: draft the page copy, then render the website from the draft's typed `body` output. Review the title, copy, tool, and dependency. Check **I reviewed and approve this plan**, then run it. Confirm both steps complete, inspect the responsive preview inside the sandboxed frame, and click **Download website HTML**. The download is a standalone static page; Buddy does not publish it.
-
-Live planning, approval, preview rendering, and download were rehearsed with the same fictional prompt entered as text. Physical microphone capture and speech-recognition behavior remain unverified. If the browser lacks `SpeechRecognition`, use the **Bakery website** example chip to inspect the rest of the website flow.
+- Final file: [`outputs/buddy-ai-judge-demo.mp4`](outputs/buddy-ai-judge-demo.mp4), 268 seconds (4:28), H.264, 1440×900, 15 fps, silent.
+- The bakery segment shows real `qwen3.5:9b` inference through loopback Ollama, an approval-gated `draft` → `website` plan, the sandboxed preview, expanded tool trace, and downloaded HTML.
+- The recovery segment is a genuine earlier local recording of a calculator failure, one replacement plan, the empty fresh-approval gate, and persisted history. It is explicitly labeled as a separate capture.
+- The video contains no hosted model call. The user-reported hosted planner error has not been independently reproduced; successful hosted inference is unverified. Page and health GET checks do not verify the model or database task flow.
+- All goal content is synthetic. No browser microphone or live transcription is shown.
