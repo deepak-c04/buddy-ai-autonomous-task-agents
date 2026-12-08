@@ -16,6 +16,13 @@ function cleanText(value, maxLength, label) {
   return result;
 }
 
+function requireObjectKeys(value, requiredKeys, optionalKeys, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} must be an object.`);
+  const allowedKeys = new Set([...requiredKeys, ...optionalKeys]);
+  if (requiredKeys.some((key) => !Object.hasOwn(value, key))) throw new Error(`${label} is missing required fields.`);
+  if (Object.keys(value).some((key) => !allowedKeys.has(key))) throw new Error(`${label} contains unsupported fields.`);
+}
+
 export function validateGoal(value) {
   return cleanText(value, MAX_GOAL_CHARS, "Goal");
 }
@@ -26,7 +33,7 @@ export function validateContext(value) {
 }
 
 function normalizeDraft(input) {
-  if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Draft input must be an object.");
+  requireObjectKeys(input, ["title", "body"], [], "Draft input");
   return {
     title: cleanText(input.title, 100, "Draft title"),
     body: cleanText(input.body, 1_400, "Draft body"),
@@ -34,13 +41,13 @@ function normalizeDraft(input) {
 }
 
 function normalizeChecklist(input) {
-  if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Checklist input must be an object.");
+  requireObjectKeys(input, ["items"], [], "Checklist input");
   if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > 8) {
     throw new Error("A checklist must contain between 1 and 8 items.");
   }
   return {
     items: input.items.map((item) => {
-      if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("Each checklist item must be an object.");
+      requireObjectKeys(item, ["text"], ["priority"], "Checklist item");
       const priority = item.priority ?? "normal";
       if (!PRIORITIES.has(priority)) throw new Error("Checklist priority must be high, normal, or low.");
       return { text: cleanText(item.text, 200, "Checklist item"), priority };
@@ -49,12 +56,12 @@ function normalizeChecklist(input) {
 }
 
 function normalizeSearch(input) {
-  if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Search input must be an object.");
+  requireObjectKeys(input, ["query"], [], "Search input");
   return { query: cleanText(input.query, 160, "Search query") };
 }
 
 function normalizeWeather(input) {
-  if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Weather input must be an object.");
+  requireObjectKeys(input, ["location"], ["date", "days"], "Weather input");
   const date = input.date === undefined || input.date === null || input.date === "" ? null : input.date;
   if (date !== null && (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(`${date}T00:00:00Z`)))) {
     throw new Error("Weather date must use YYYY-MM-DD format.");
@@ -65,18 +72,21 @@ function normalizeWeather(input) {
 }
 
 function normalizeCalculator(input) {
-  if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Calculator input must be an object.");
+  requireObjectKeys(input, ["expression"], [], "Calculator input");
   return { expression: cleanText(input.expression, 80, "Expression") };
 }
 
 export function normalizePlan(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("The AI did not return a plan object.");
+  requireObjectKeys(value, ["title", "summary", "steps"], [], "Plan");
   if (!Array.isArray(value.steps) || value.steps.length < 2 || value.steps.length > 5) {
     throw new Error("A plan must have between 2 and 5 ordered steps.");
   }
 
   const steps = value.steps.map((step, index) => {
-    if (!step || typeof step !== "object" || Array.isArray(step)) throw new Error("Each plan step must be an object.");
+    requireObjectKeys(step, ["title", "tool", "input"], ["id"], "Plan step");
+    if (Object.hasOwn(step, "id") && (typeof step.id !== "string" || !/^step-\d+$/.test(step.id))) {
+      throw new Error("Plan step id is invalid.");
+    }
     if (!ALLOWED_TOOLS.has(step.tool)) throw new Error("The plan requested a tool that is not allowed.");
     let input;
     if (step.tool === "public_search") input = normalizeSearch(step.input);

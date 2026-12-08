@@ -64,7 +64,7 @@ The current command is:
 npm run check
 ```
 
-Result on 2026-12-08: exit code `0`; syntax checks passed; Node test runner reported `tests 10`, `pass 10`, `fail 0`. Tests cover the planner response and schema fallback, local Ollama selection without a Workers AI binding, approval gating, ordered tool execution and saved history, failure retry and one automatic replan, manual replan/approval reset, session/origin validation, bounded inputs, and reminder persistence/claim-once behavior.
+Result on 2026-12-08: exit code `0`; syntax checks passed; Node test runner reported `tests 10`, `pass 10`, `fail 0`. Tests cover the planner response and schema fallback, strict rejection of unexpected fields at each plan level, local Ollama selection without a Workers AI binding, approval gating, ordered tool execution and saved history, failure retry and one automatic replan, manual replan/approval reset, session/origin validation, bounded inputs, and reminder persistence/claim-once behavior.
 
 Deployment bundle check:
 
@@ -72,9 +72,9 @@ Deployment bundle check:
 npm run deploy:dry
 ```
 
-Result on 2026-12-08: exit code `0`; Wrangler `4.171.1` read three assets and produced a 52.47 KiB Worker bundle (13.18 KiB gzip). This is a local dry run only.
+Result on 2026-12-08 after the schema change: exit code `0`; Wrangler `4.171.1` read three assets and produced a 52.76 KiB Worker bundle (13.35 KiB gzip). This is a local dry run only.
 
-Separate live local smoke evidence: the installed Ollama model generated a four-step event plan through Buddy's local API. After approval, the app called Wikipedia and Open-Meteo and completed a local checklist and invitation draft; SQLite history retained the completed task and four traces. A separate adapter run returned Wikipedia results and a Hyderabad weather forecast. These live local/public API calls do not verify a Cloudflare deployment or Cloudflare Workers AI inference.
+After adding strict planner-field validation, the installed Ollama model generated a four-step event plan through Buddy's local API. After approval, the app called Wikipedia and Open-Meteo and completed a local checklist and invitation draft; SQLite history retained the completed task and four traces. Wikipedia returned three results on one attempt; weather completed one forecast day after two attempts. A separate adapter run returned Wikipedia results and a Hyderabad weather forecast. These live local/public API calls do not verify a Cloudflare deployment or Cloudflare Workers AI inference.
 
 The recorded walkthrough is 222.2 seconds (3:42) at 1600×900 with locally synthesized narration. The capture uses an isolated Playwright browser context and a fresh Buddy session. Start, middle, and end frames show the Buddy application; FFmpeg decoded the complete final MP4 successfully. The recording shows four actual traces: Wikipedia search succeeded on its first attempt, weather succeeded after one retry, and the local checklist and draft completed in order. It does not stage recovery or reminder behavior.
 
@@ -88,7 +88,7 @@ Cloudflare's current plan terms are documented at [Workers pricing](https://deve
 
 Public repository: https://github.com/deepak-c04/buddy-ai-autonomous-task-agents
 
-No third-party code was copied into this project. The user-owned Buddy source was reviewed read-only for capability gaps and was not altered or copied. Three named foundation repositories were reviewed before implementation:
+No third-party code was copied into this project. The canonical user-owned Buddy AI project was reviewed read-only; its working tree had unrelated uncommitted edits and was left untouched. Its Task Planner in `main.py` (`TaskPlannerItem` and `parse_task_planner_model_content`) uses strict extra-field validation, with regression coverage in `tests/test_task_planner_capabilities.py`. This MVP independently adapts that behavior in `src/workflow.js` by rejecting unexpected keys on the plan, step, tool input, and checklist item before saving or execution; a valid step `id` is optional because the editor sends normalized plans back to the server. No Buddy source code, local data, or secrets were copied or reused. Three named foundation repositories were reviewed before implementation:
 
 | Repository | License evidence | Reused source |
 | --- | --- | --- |

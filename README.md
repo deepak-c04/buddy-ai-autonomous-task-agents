@@ -112,9 +112,9 @@ npm run deploy:dry
 
 Verified on 2026-12-08:
 
-- `npm run check` passed JavaScript syntax checks and **10 tests, 0 failures**. Coverage includes Workers AI response/schema fallback, the no-AI-binding local Ollama route, the approval gate, ordered tools and saved D1-shaped history across requests, failure retry and automatic replan exactly once, manual replan/approval reset, session/origin boundaries, bounded inputs, and persistent reminder claiming.
-- `npm run deploy:dry` passed. Wrangler 4.171.1 bundled 3 public assets; the Worker bundle was 52.47 KiB (13.18 KiB gzip) and showed D1, AI, and assets bindings. This did not create or deploy cloud resources.
-- A separate local live smoke run used the installed Ollama model to create a plan, then made real Wikipedia and Open-Meteo requests after explicit approval. It completed a four-step event plan; the local SQLite history showed the task as done with four saved traces. The local run is not Cloudflare Workers AI evidence.
+- `npm run check` passed JavaScript syntax checks and **10 tests, 0 failures**. Coverage includes Workers AI response/schema fallback, the no-AI-binding local Ollama route, strict rejection of unexpected planner fields, the approval gate, ordered tools and saved D1-shaped history across requests, failure retry and automatic replan exactly once, manual replan/approval reset, session/origin boundaries, bounded inputs, and persistent reminder claiming.
+- `npm run deploy:dry` passed. Wrangler 4.171.1 bundled 3 public assets; the Worker bundle was 52.76 KiB (13.35 KiB gzip) and showed D1, AI, and assets bindings. This did not create or deploy cloud resources.
+- After adding strict field validation, a separate local live smoke run used the installed Ollama model to create a plan, then made real Wikipedia and Open-Meteo requests after explicit approval. It completed a four-step event plan; the local SQLite history showed the task as done with four saved traces. The local run is not Cloudflare Workers AI evidence.
 - The recorded browser walkthrough is 222.2 seconds (3:42), 1600×900 H.264 with narration. It shows the Ollama-generated plan, saved pending edit, explicit approval, Wikipedia search (one attempt), Open-Meteo weather (two attempts, then success), checklist, invitation draft, and four persisted traces. The MP4 passed a full FFmpeg decode; start, middle, and end frames were inspected.
 - A separate live adapter smoke checked Wikipedia results and an Open-Meteo forecast for Hyderabad. Automated tests use controlled network responses; those test results are not counted as live provider calls.
 
@@ -122,7 +122,7 @@ See [`SUBMISSION.md`](SUBMISSION.md) for exact submission metadata and [`DEMO_SC
 
 ## Attribution and reuse
 
-The application code in this repository is original work for this project. No third-party implementation source was copied. The existing Buddy checkout was inspected read-only to identify capability gaps; it was not modified and no source files were reused.
+The application code in this repository is original work for this project. No third-party implementation source was copied. The existing user-owned Buddy AI project was inspected read-only; its working tree had unrelated uncommitted edits and remained untouched. The relevant source is its Task Planner in `main.py` (`TaskPlannerItem` and `parse_task_planner_model_content`) and `tests/test_task_planner_capabilities.py`. That project rejects extra fields in planner schemas before showing a draft. This MVP independently implements the same fail-closed principle in `src/workflow.js`: unexpected keys are rejected at the plan, step, tool-input, and checklist-item levels before a plan can be saved or executed. A valid generated step `id` is the only optional step field because the editor sends it back when saving. No Buddy implementation code, local data, or secrets were copied or reused.
 
 | Repository reviewed for project foundations | License evidence | Code reused |
 | --- | --- | --- |

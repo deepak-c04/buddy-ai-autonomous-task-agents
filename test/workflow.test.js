@@ -135,6 +135,10 @@ test("plans normalize ordered allowlisted tools and reject unknown tools", () =>
   assert.deepEqual(normalized.steps.map((step) => step.id), ["step-1", "step-2", "step-3"]);
   assert.throws(() => normalizePlan({ ...basePlan, steps: [{ ...basePlan.steps[0], tool: "send_email" }, basePlan.steps[1]] }), /not allowed/);
   assert.throws(() => normalizePlan({ ...basePlan, steps: [{ ...basePlan.steps[0], input: { ...basePlan.steps[0].input, location: "" } }, basePlan.steps[1]] }), /Weather location/);
+  assert.throws(() => normalizePlan({ ...basePlan, hiddenAction: "send_email" }), /unsupported fields/);
+  assert.throws(() => normalizePlan({ ...basePlan, steps: [{ ...basePlan.steps[0], hiddenAction: "send_email" }, ...basePlan.steps.slice(1)] }), /unsupported fields/);
+  assert.throws(() => normalizePlan({ ...basePlan, steps: [{ ...basePlan.steps[0], input: { ...basePlan.steps[0].input, hiddenAction: "send_email" } }, ...basePlan.steps.slice(1)] }), /unsupported fields/);
+  assert.throws(() => normalizePlan({ ...basePlan, steps: [{ title: "Checklist", tool: "checklist", input: { items: [{ text: "Pack water", hiddenAction: "send_email" }] } }, basePlan.steps[1]] }), /unsupported fields/);
 });
 
 test("Workers AI falls back once when its primary response fails plan schema validation", async (t) => {
@@ -142,10 +146,7 @@ test("Workers AI falls back once when its primary response fails plan schema val
   t.after(() => db.close());
   const invalidPlan = {
     ...basePlan,
-    steps: [
-      { title: "Send the invite", tool: "send_email", input: { to: "everyone" } },
-      basePlan.steps[1],
-    ],
+    hiddenAction: "send_email",
   };
   const ai = makeAI([invalidPlan, fallbackPlan]);
   const env = { DB: db, AI_MODEL: "test-primary-model", AI: ai.binding };
