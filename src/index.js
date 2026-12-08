@@ -130,31 +130,42 @@ async function generateLocalPlan(env, messages, fetchImpl) {
   const model = env.BUDDY_LOCAL_AI_MODEL || "qwen3.5:9b";
   if (typeof model !== "string" || model.length > 100 || !/^[\w.:/-]+$/.test(model)) throw new Error("Local AI model name is invalid.");
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 60_000);
-  let response;
-  let responseText;
-  try {
-    response = await fetchImpl(endpoint, {
-      method: "POST",
-      redirect: "error",
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ model, messages, stream: false, format: "json", think: false, options: { temperature: 0.25, num_predict: 1_100 } }),
-      signal: controller.signal,
-    });
-    if (!response.ok) throw new Error(`Local Ollama returned HTTP ${response.status}.`);
-    responseText = await readResponseTextBounded(response, 32_000);
-  } catch (error) {
-    if (error?.message?.startsWith("Local Ollama returned HTTP")) throw error;
-    throw new Error("Local Ollama is unavailable or exceeded its 60-second response limit. Start Ollama and confirm its loopback chat endpoint is listening.");
-  } finally { clearTimeout(timeout); }
+  let lastValidationError;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 60_000);
+    const requestMessages = attempt === 0 ? messages : [
+      ...messages,
+      { role: "user", content: `Your previous response failed validation: ${String(lastValidationError?.message || "invalid plan").slice(0, 200)}. Revise it to follow the system instructions. A plan needs 2 to 5 distinct ordered steps; split a single checklist into useful stages when needed. Return one JSON object only, or one concise clarification.` },
+    ];
+    let responseText;
+    try {
+      const response = await fetchImpl(endpoint, {
+        method: "POST",
+        redirect: "error",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ model, messages: requestMessages, stream: false, format: "json", think: false, options: { temperature: 0.25, num_predict: 1_100 } }),
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error(`Local Ollama returned HTTP ${response.status}.`);
+      responseText = await readResponseTextBounded(response, 32_000);
+    } catch (error) {
+      if (error?.message?.startsWith("Local Ollama returned HTTP")) throw error;
+      throw new Error("Local Ollama is unavailable or exceeded its 60-second response limit. Start Ollama and confirm its loopback chat endpoint is listening.");
+    } finally { clearTimeout(timeout); }
 
-  let payload;
-  try { payload = JSON.parse(responseText); } catch {
-    throw new Error("Local Ollama returned unreadable data.");
+    let payload;
+    try { payload = JSON.parse(responseText); } catch {
+      throw new Error("Local Ollama returned unreadable data.");
+    }
+    try {
+      return extractGeneratedPlan(parseModelJson(payload?.message?.content), `Ollama · ${model} (local)`);
+    } catch (error) {
+      lastValidationError = error;
+      if (attempt === 1) throw error;
+    }
   }
-  const content = payload?.message?.content;
-  return extractGeneratedPlan(parseModelJson(content), `Ollama · ${model} (local)`);
+  throw lastValidationError || new Error("Local Ollama did not return a valid plan.");
 }
 
 async function generatePlan(env, goal, context, fetchImpl = fetch) {

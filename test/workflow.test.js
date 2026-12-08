@@ -306,6 +306,53 @@ test("the opt-in local Ollama route stays on loopback and does not call Workers 
   assert.equal(env.AI, undefined, "the local call succeeded without a Workers AI binding");
 });
 
+test("local Ollama retries a schema-invalid plan once with a correction and stays local", async (t) => {
+  const db = new LocalD1();
+  t.after(() => db.close());
+  const invalidPlan = { ...basePlan, steps: [basePlan.steps[0]] };
+  const responses = [invalidPlan, basePlan];
+  const calls = [];
+  const env = { DB: db, BUDDY_LOCAL_AI_URL: "http://127.0.0.1:11434/api/chat", BUDDY_LOCAL_AI_MODEL: "qwen3.5:9b" };
+  const cookie = await makeSession(env);
+  const localFetch = async (url, options) => {
+    calls.push({ url: String(url), body: JSON.parse(options.body) });
+    const plan = responses.shift();
+    return Response.json({ model: "qwen3.5:9b", message: { role: "assistant", content: JSON.stringify(plan) } });
+  };
+
+  const response = await handleApiRequest(makeRequest("/api/plan", {
+    method: "POST", cookie, body: { goal: "Plan a local AI demo meetup." },
+  }), env, localFetch);
+  const result = await read(response);
+  assert.equal(response.status, 201, JSON.stringify(result));
+  assert.equal(result.task.status, "pending");
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every((call) => new URL(call.url).hostname === "127.0.0.1" && new URL(call.url).port === "11434"));
+  assert.match(calls[1].body.messages.at(-1).content, /previous response failed validation/);
+  assert.match(calls[1].body.messages.at(-1).content, /2 to 5 distinct ordered steps/);
+  assert.equal(env.AI, undefined, "schema recovery does not call Workers AI");
+});
+
+test("local Ollama schema recovery is bounded to one retry", async (t) => {
+  const db = new LocalD1();
+  t.after(() => db.close());
+  const invalidPlan = { ...basePlan, steps: [basePlan.steps[0]] };
+  let localCalls = 0;
+  const env = { DB: db, BUDDY_LOCAL_AI_URL: "http://127.0.0.1:11434/api/chat", BUDDY_LOCAL_AI_MODEL: "qwen3.5:9b" };
+  const cookie = await makeSession(env);
+  const localFetch = async () => {
+    localCalls += 1;
+    return Response.json({ model: "qwen3.5:9b", message: { role: "assistant", content: JSON.stringify(invalidPlan) } });
+  };
+
+  const response = await handleApiRequest(makeRequest("/api/plan", {
+    method: "POST", cookie, body: { goal: "Plan a local AI demo meetup." },
+  }), env, localFetch);
+  assert.equal(response.status, 502);
+  assert.equal(localCalls, 2);
+  assert.equal(env.AI, undefined, "a failed local retry does not call Workers AI");
+});
+
 test("calculator handles precedence without eval and rejects unsafe expressions", () => {
   assert.equal(calculate("(12 + 3) * 4 / 2"), 30);
   assert.equal(calculate("-5 + 2 * 3"), 1);
