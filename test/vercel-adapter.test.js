@@ -118,10 +118,11 @@ test("Neon adapter rejects missing database configuration without exposing a URL
   assert.equal(calls, 0);
 });
 
-test("Vercel AI is pinned to the NVIDIA free model/provider with OIDC and no retry or fallback", async () => {
+test("Vercel AI uses native OIDC and is pinned to the NVIDIA free model/provider with no retry or fallback", async () => {
   const token = "synthetic-oidc-test-token";
   let gatewayOptions;
   let captured;
+  const fetchImpl = async () => { throw new Error("test path must not send a network request"); };
   const binding = createVercelAiBinding({
     token,
     gatewayFactory(options) {
@@ -132,7 +133,7 @@ test("Vercel AI is pinned to the NVIDIA free model/provider with OIDC and no ret
       captured = options;
       return { text: JSON.stringify(basePlan) };
     },
-    fetchImpl: async () => { throw new Error("test path must not send a network request"); },
+    fetchImpl,
   });
   const result = await binding.run(VERCEL_AI_MODEL, {
     messages: [{ role: "system", content: "Return JSON." }, { role: "user", content: "Synthetic sample." }],
@@ -140,7 +141,8 @@ test("Vercel AI is pinned to the NVIDIA free model/provider with OIDC and no ret
     temperature: 0.25,
   });
 
-  assert.equal(gatewayOptions.apiKey, token, "the server passes only the Vercel OIDC token to the Gateway client");
+  assert.equal("apiKey" in gatewayOptions, false, "the SDK must resolve request-scoped OIDC instead of treating it as an API key");
+  assert.equal(gatewayOptions.fetch, fetchImpl);
   assert.equal(captured.model.modelId, VERCEL_AI_MODEL);
   assert.deepEqual(captured.providerOptions.gateway.only, ["nvidia"]);
   assert.equal(captured.maxOutputTokens, 1_100);

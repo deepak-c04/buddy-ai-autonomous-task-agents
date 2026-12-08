@@ -17,7 +17,9 @@ export class HostedModelUnavailableError extends Error {
 
 export function createVercelAiBinding({ token, gatewayFactory = createGateway, generateTextImpl = generateText, fetchImpl = fetch } = {}) {
   if (typeof token !== "string" || !token.trim()) throw new Error("Vercel OIDC is not available.");
-  const gateway = gatewayFactory({ apiKey: token, fetch: fetchImpl });
+  // On Vercel, let the AI SDK resolve the request-scoped OIDC token itself.
+  // Passing it as apiKey changes the Gateway auth method to "api-key".
+  const gateway = gatewayFactory({ fetch: fetchImpl });
 
   return {
     async run(model, request) {
